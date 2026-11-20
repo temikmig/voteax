@@ -1,0 +1,17 @@
+:root {
+  --color-paper: #faf8f3;
+  --color-text: #1b1916;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 4rem);
+}

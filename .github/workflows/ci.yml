@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm --filter @voteax/web run check
+      - run: pnpm --filter @voteax/web run test
+      - run: pnpm --filter @voteax/web run build
+
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VOTEAX_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: apps/api/.python-version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: pipx install "uv==$(cat .uv-version)"
+      - run: uv sync --locked --project apps/api
+      - run: uv run --locked --project apps/api ruff check --config apps/api/pyproject.toml apps/api scripts
+      - run: uv run --locked --project apps/api ruff format --check --config apps/api/pyproject.toml apps/api scripts
+      - run: cd apps/api && uv run --locked mypy
+      - run: cd apps/api && uv run --locked pytest
+      - run: make contract
+      - run: cp .env.example .env
+      - run: make db-up && make migrate && make test-db
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - name: Check shared local origin
+        run: |
+          make dev > /tmp/voteax-dev.log 2>&1 &
+          dev_pid=$!
+          trap 'kill "$dev_pid" 2>/dev/null || true' EXIT
+          origin=http://127.0.0.1:3000
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$origin/api/v1/health/ready" > /tmp/voteax-ready.json; then
+              break
+            fi
+            if ! kill -0 "$dev_pid" 2>/dev/null || [ "$attempt" -eq 30 ]; then
+              cat /tmp/voteax-dev.log
+              exit 1
+            fi
+            sleep 1
+          done
+          jq -e --arg sha "$VOTEAX_REVISION" '. == {status: "ok", revision: $sha}' /tmp/voteax-ready.json
+          curl -fsS --max-time 15 "$origin/" > /tmp/voteax-page.html
+          grep -q 'Из зала' /tmp/voteax-page.html
+      - if: always()
+        run: docker compose down
+
+  workflows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - run: |
+          "$(go env GOPATH)/bin/actionlint"
+
+  required:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [web, api, workflows]
+    if: always()
+    env:
+      WEB_RESULT: ${{ needs.web.result }}
+      API_RESULT: ${{ needs.api.result }}
+      WORKFLOWS_RESULT: ${{ needs.workflows.result }}
+    steps:
+      - run: test "$WEB_RESULT" = success && test "$API_RESULT" = success && test "$WORKFLOWS_RESULT" = success

@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17.9
+    environment:
+      POSTGRES_DB: voteax
+      POSTGRES_USER: voteax
+      POSTGRES_PASSWORD: voteax_dev
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - voteax-db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "voteax", "-d", "voteax"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+volumes:
+  voteax-db:

@@ -1,0 +1,6 @@
+**/.next/
+**/.venv/
+pnpm-lock.yaml
+uv.lock
+**/next-env.d.ts
+contracts/openapi.json

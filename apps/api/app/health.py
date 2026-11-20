@@ -1,0 +1,56 @@
+from pathlib import Path
+from typing import Annotated, Literal
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.config import Settings
+from app.db import database_engine
+
+router = APIRouter(prefix="/api/v1/health", tags=["health"])
+
+
+class HealthStatus(BaseModel):
+    status: Literal["ok", "not_ready"]
+    revision: str
+
+
+def migration_head() -> str | None:
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    return ScriptDirectory.from_config(config).get_current_head()
+
+
+@router.get("/live", operation_id="healthLive")
+def live() -> HealthStatus:
+    return HealthStatus(status="ok", revision=Settings().revision)
+
+
+@router.get(
+    "/ready",
+    operation_id="healthReady",
+    responses={503: {"model": HealthStatus}},
+)
+def ready(
+    response: Response, engine: Annotated[Engine, Depends(database_engine)]
+) -> HealthStatus:
+    try:
+        with engine.connect() as connection:
+            heads = connection.execute(text("SELECT version_num FROM alembic_version"))
+            expected_head = migration_head()
+            compatible = expected_head is not None and heads.scalars().all() == [
+                expected_head
+            ]
+    except SQLAlchemyError:
+        compatible = False
+
+    if not compatible:
+        response.status_code = 503
+    return HealthStatus(
+        status="ok" if compatible else "not_ready",
+        revision=Settings().revision,
+    )
