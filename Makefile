@@ -1,7 +1,7 @@
 API := uv run --locked --project apps/api
 WEB := pnpm --filter @voteax/web run
 
-.PHONY: setup dev db-up db-down migrate contract check format test test-db build
+.PHONY: setup dev db-up db-down migrate contract check format test test-db test-postgres build
 
 setup:
 	@test "$$(node -v)" = "v$$(cat .nvmrc)" || { echo "Выберите Node.js из .nvmrc"; exit 1; }
@@ -46,6 +46,10 @@ test:
 
 test-db:
 	$(API) --env-file .env python apps/api/check_database.py
+
+test-postgres:
+	@test -n "$$VOTEAX_TEST_POSTGRES_URL" || { echo "Укажите VOTEAX_TEST_POSTGRES_URL для изолированной тестовой БД"; exit 1; }
+	cd apps/api && uv run --locked pytest tests/test_poll_postgres.py
 
 build:
 	$(WEB) build

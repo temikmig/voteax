@@ -23,6 +23,15 @@ make dev
 | `make test`                  | Тесты фронтенда и API                                               |
 | `make build`                 | Сборку Next.js и импорт приложения FastAPI                          |
 | `make db-up migrate test-db` | Готовность PostgreSQL после применения миграций                     |
+| `make test-postgres`         | Миграции и конкурентные транзакции опроса на PostgreSQL             |
 | `make format`                | Применяет форматирование                                            |
 
-Следующий этап проверит эту конфигурацию на Vercel Preview.
+Для интеграционных тестов один раз создайте отдельную локальную БД `poll_integration_test`. Тесты применяют миграции во временной схеме, которую удаляют после прогона. Данные приложения остаются в отдельной БД.
+
+```sh
+make db-up
+docker compose exec -T db createdb -U voteax poll_integration_test
+VOTEAX_TEST_POSTGRES_URL=postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/poll_integration_test make test-postgres
+```
+
+[Проверка Vercel Preview](docs/preview.md)
