@@ -5,6 +5,9 @@ import signal
 import subprocess
 import sys
 import time
+from secrets import token_urlsafe
+
+from dotenv import dotenv_values
 
 COMMANDS = (
     (
@@ -35,8 +38,17 @@ def main() -> int:
     signal.signal(signal.SIGTERM, stop)
     processes: list[subprocess.Popen[bytes]] = []
     try:
+        local_values = dotenv_values(".env")
+        api_env = os.environ.copy()
+        for name in ("SESSION", "HOST", "REF"):
+            key = f"VOTEAX_{name}_SECRET"
+            if key not in api_env and not local_values.get(key):
+                api_env[key] = token_urlsafe(32)
         for command in COMMANDS:
-            processes.append(subprocess.Popen(command, start_new_session=True))
+            environment = api_env if command is COMMANDS[0] else None
+            processes.append(
+                subprocess.Popen(command, env=environment, start_new_session=True)
+            )
         while True:
             for process in processes:
                 code = process.poll()

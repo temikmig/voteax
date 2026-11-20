@@ -103,9 +103,19 @@ def normalize_text(value: str) -> str:
     return normalize("NFC", " ".join(value.split()))
 
 
+def _storable(value: str) -> bool:
+    if "\x00" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def validate_poll(question: str, options: Sequence[str]) -> tuple[str, tuple[str, ...]]:
     normalized_question = normalize_text(question)
-    if not 1 <= len(normalized_question) <= 120 or "\x00" in normalized_question:
+    if not 1 <= len(normalized_question) <= 120 or not _storable(normalized_question):
         raise PollValidation("question", "invalid_question")
     if not 2 <= len(options) <= 6:
         raise PollValidation("options", "invalid_option_count")
@@ -114,7 +124,7 @@ def validate_poll(question: str, options: Sequence[str]) -> tuple[str, tuple[str
     for index, option in enumerate(options):
         label = normalize_text(option)
         field = f"options.{index}"
-        if not 1 <= len(label) <= 48 or "\x00" in label:
+        if not 1 <= len(label) <= 48 or not _storable(label):
             raise PollValidation(field, "invalid_option")
         comparison = normalize("NFC", label.casefold())
         if comparison in seen:

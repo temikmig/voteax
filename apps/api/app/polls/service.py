@@ -182,20 +182,28 @@ class PollService:
                     return CreatedPoll(poll, stored_options, False)
             raise RuntimeError("Could not allocate a unique poll code")
 
+    def _open_poll(self, connection: Connection, code: str) -> Poll:
+        poll = _locked_poll(connection, code, shared=False)
+        if poll.state is PollState.OPEN:
+            return poll
+        if poll.state is not PollState.DRAFT:
+            raise PollConflict("invalid_transition")
+        row = connection.execute(
+            update(polls)
+            .where(polls.c.id == poll.id)
+            .values(state=PollState.OPEN, opened_at=func.clock_timestamp())
+            .returning(polls)
+        ).one()
+        return _poll(row)
+
     def open_poll(self, code: str) -> Poll:
         with self.engine.begin() as connection:
-            poll = _locked_poll(connection, code, shared=False)
-            if poll.state is PollState.OPEN:
-                return poll
-            if poll.state is not PollState.DRAFT:
-                raise PollConflict("invalid_transition")
-            row = connection.execute(
-                update(polls)
-                .where(polls.c.id == poll.id)
-                .values(state=PollState.OPEN, opened_at=func.clock_timestamp())
-                .returning(polls)
-            ).one()
-            return _poll(row)
+            return self._open_poll(connection, code)
+
+    def open_details(self, code: str) -> CreatedPoll:
+        with self.engine.begin() as connection:
+            poll = self._open_poll(connection, code)
+            return CreatedPoll(poll, _options(connection, poll.id), False)
 
     def close_poll(self, code: str) -> Results:
         with self.engine.begin() as connection:
@@ -244,6 +252,30 @@ class PollService:
             if existing is None:
                 raise RuntimeError("Conflicting vote is missing")
             return _same_vote(existing, option_id)
+
+    def get_details(self, code: str) -> CreatedPoll:
+        with self.engine.begin() as connection:
+            rows = connection.execute(
+                select(
+                    polls,
+                    options.c.id.label("option_id"),
+                    options.c.position,
+                    options.c.label,
+                )
+                .join(options, options.c.poll_id == polls.c.id)
+                .where(
+                    polls.c.code == code,
+                    polls.c.expires_at > func.statement_timestamp(),
+                )
+                .order_by(options.c.position)
+            ).all()
+            if not rows:
+                raise PollNotFound(code)
+            return CreatedPoll(
+                _poll(rows[0]),
+                tuple(Option(row.option_id, row.position, row.label) for row in rows),
+                False,
+            )
 
     def get_vote(self, code: str, voter_ref: str) -> Vote | None:
         with self.engine.begin() as connection:

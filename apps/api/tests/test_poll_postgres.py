@@ -58,7 +58,7 @@ def postgres_engine() -> Iterator[Engine]:
             revision = connection.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalar_one()
-            assert revision == "0002_polls"
+            assert revision == "0003_http_rate_buckets"
             assert (
                 connection.execute(
                     text("SELECT value FROM fixture_sentinel")
