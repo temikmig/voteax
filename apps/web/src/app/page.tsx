@@ -1,8 +1,10 @@
+import { CreatePollForm } from "@/features/create-poll";
+
 export default function Home() {
   return (
-    <main>
-      <h1>Из зала</h1>
-      <p>Голосования для встреч и лекций.</p>
+    <main className="shell">
+      <header className="wordmark">Из зала</header>
+      <CreatePollForm />
     </main>
   );
 }

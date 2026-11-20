@@ -23,12 +23,18 @@ importers:
       openapi-fetch:
         specifier: 0.17.0
         version: 0.17.0
+      qrcode.react:
+        specifier: 4.2.0
+        version: 4.2.0(react@19.2.9)
       react:
         specifier: 19.2.9
         version: 19.2.9
       react-dom:
         specifier: 19.2.9
         version: 19.2.9(react@19.2.9)
+      react-hook-form:
+        specifier: 7.62.0
+        version: 7.62.0(react@19.2.9)
     devDependencies:
       '@types/node':
         specifier: ^22
@@ -1876,6 +1882,11 @@ packages:
     resolution: {integrity: sha512-LaDq8WI96p84Ep/TLtUevOKqrf5SNG1F/tGWIqNvWXpJVUoxED4BFYEs0aPxqDGTkHhp8flRhVzIEiO7F9GOPA==}
     engines: {node: '>=22'}
 
+  qrcode.react@4.2.0:
+    resolution: {integrity: sha512-QpgqWi8rD9DsS9EP3z7BT+5lY5SFhsqGjpgW5DY/i3mK4M9DTBNz3ErMi8BWYEfI3L0d8GIbGmcdFAS1uIRGjA==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
 
@@ -1883,6 +1894,12 @@ packages:
     resolution: {integrity: sha512-YceU74W21fXEHszKBLj16MY0CmvpFKOs60iVrIyW/cCgOPsZJNaB6GVJEtIUqt6AG6EjzKLui5lPRrxAeS328Q==}
     peerDependencies:
       react: ^19.2.9
+
+  react-hook-form@7.62.0:
+    resolution: {integrity: sha512-7KWFejc98xqG/F4bAxpL41NB3o1nnvQO1RWZT3TqRZYL8RryQETGfEdVnJN2fy1crCiBLLjkRBVK05j24FxJGA==}
+    engines: {node: '>=18.0.0'}
+    peerDependencies:
+      react: ^16.8.0 || ^17 || ^18 || ^19
 
   react-is@16.13.1:
     resolution: {integrity: sha512-24e6ynE2H+OKt4kqsOvNd8kBpV65zoxbA4BVsEOB3ARVWQki/DHzaUoC5KuON/BiccDaCCTZBuOcfZs70kR8bQ==}
@@ -4190,12 +4207,20 @@ snapshots:
     dependencies:
       hookified: 3.3.1
 
+  qrcode.react@4.2.0(react@19.2.9):
+    dependencies:
+      react: 19.2.9
+
   queue-microtask@1.2.3: {}
 
   react-dom@19.2.9(react@19.2.9):
     dependencies:
       react: 19.2.9
       scheduler: 0.27.0
+
+  react-hook-form@7.62.0(react@19.2.9):
+    dependencies:
+      react: 19.2.9
 
   react-is@16.13.1: {}
 

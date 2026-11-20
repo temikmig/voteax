@@ -1,17 +1,116 @@
+@font-face {
+  font-family: "Golos Text";
+  src: url("../shared/fonts/golos-text.ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
 :root {
-  --color-paper: #faf8f3;
-  --color-text: #1b1916;
+  --paper: #faf8f3;
+  --surface: #fffdfa;
+  --ink: #1b1916;
+  --muted: #60584d;
+  --line: #807568;
+  --accent: #aa382c;
+  --accent-text: #fff;
+  --focus: #786000;
+  --track: #ded8cd;
+  --bar: #aa382c;
+  --size-question: clamp(1.6rem, 3.2vw, 2.8rem);
+  --color-paper: var(--paper);
+  --color-text: var(--ink);
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
+  min-width: 0;
   margin: 0;
-  background: var(--color-paper);
-  color: var(--color-text);
-  font-family: system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Golos Text", system-ui, sans-serif;
+  line-height: 1.5;
 }
 
-main {
-  max-width: 44rem;
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.shell {
+  width: min(100% - 2rem, 76rem);
   margin-inline: auto;
-  padding: clamp(1rem, 5vw, 4rem);
+  padding-block: 1.25rem 3rem;
+}
+
+.wordmark {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.button,
+.quiet-button {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.45rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  cursor: pointer;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+
+.quiet-button {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.button:disabled,
+.quiet-button:disabled {
+  border-color: var(--line);
+  background: var(--track);
+  color: var(--muted);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
