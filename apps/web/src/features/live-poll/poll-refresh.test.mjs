@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { advancesSnapshot, refreshDelay } from "./poll-refresh.ts";
+import {
+  advancesSnapshot,
+  publicResultsCredentials,
+  refreshDelay,
+} from "./poll-refresh.ts";
+
+test("protected Preview includes only same-origin credentials", () => {
+  assert.equal(publicResultsCredentials("preview"), "same-origin");
+  assert.equal(publicResultsCredentials("production"), "omit");
+  assert.equal(publicResultsCredentials(undefined), "omit");
+});
 
 function snapshot(state, a, b) {
   return {

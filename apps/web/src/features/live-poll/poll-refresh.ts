@@ -4,6 +4,11 @@ type Snapshot = components["schemas"]["ResultsBody"];
 
 const states = { draft: 0, open: 1, closed: 2 };
 
+export function publicResultsCredentials(environment: string | undefined) {
+  // Protected Vercel previews need the same-origin Deployment Protection cookie.
+  return environment === "preview" ? "same-origin" : "omit";
+}
+
 export function advancesSnapshot(
   previous: Snapshot | undefined,
   next: Snapshot,

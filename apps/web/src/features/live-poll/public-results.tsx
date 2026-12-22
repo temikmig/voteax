@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, read, apiErrorMessage } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
-import { advancesSnapshot, refreshDelay } from "./poll-refresh";
+import {
+  advancesSnapshot,
+  publicResultsCredentials,
+  refreshDelay,
+} from "./poll-refresh";
 import styles from "./live-poll.module.css";
 
 export const publicResultKey = (code: string) =>
@@ -62,7 +66,9 @@ export function usePublicResults(code: string, enabled = true) {
           await api.GET("/api/v1/polls/{code}/results", {
             params: { path: { code } },
             signal,
-            credentials: "omit",
+            credentials: publicResultsCredentials(
+              process.env.NEXT_PUBLIC_VERCEL_ENV,
+            ),
           }),
         );
         signal.throwIfAborted();
