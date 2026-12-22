@@ -54,6 +54,12 @@ jobs:
       - run: make contract
       - run: cp .env.example .env
       - run: make db-up && make migrate && make test-db
+      - name: Test poll transactions against PostgreSQL
+        env:
+          VOTEAX_TEST_POSTGRES_URL: postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/poll_integration_test
+        run: |
+          docker compose exec -T db createdb -U voteax poll_integration_test
+          make test-postgres
       - run: corepack enable && pnpm install --frozen-lockfile
       - name: Check shared local origin
         run: |
