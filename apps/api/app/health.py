@@ -40,6 +40,8 @@ def ready(
 ) -> HealthStatus:
     try:
         with engine.connect() as connection:
+            if connection.dialect.name == "postgresql":
+                connection.exec_driver_sql("SET LOCAL statement_timeout = '1500ms'")
             heads = connection.execute(text("SELECT version_num FROM alembic_version"))
             expected_head = migration_head()
             compatible = expected_head is not None and heads.scalars().all() == [

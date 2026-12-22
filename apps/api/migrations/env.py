@@ -2,10 +2,10 @@ from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-from app.config import Settings
+from app.config import Settings, psycopg_url
 
 settings = Settings()
-database_url = settings.migration_database_url or settings.database_url
+database_url = psycopg_url(settings.migration_database_url or settings.database_url)
 
 if context.is_offline_mode():
     context.configure(url=database_url, literal_binds=True)

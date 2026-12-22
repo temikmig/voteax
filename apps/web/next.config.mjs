@@ -3,6 +3,9 @@ const config = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   async rewrites() {
+    if (process.env.VERCEL_ENV) {
+      return [];
+    }
     const api = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8000";
     return [
       {
