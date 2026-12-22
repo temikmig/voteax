@@ -1,0 +1,52 @@
+API := uv run --locked --project apps/api
+WEB := pnpm --filter @voteax/web run
+
+.PHONY: setup dev db-up db-down migrate contract check format test test-db build
+
+setup:
+	@test "$$(node -v)" = "v$$(cat .nvmrc)" || { echo "Выберите Node.js из .nvmrc"; exit 1; }
+	@test "$$(pnpm --version)" = "9.15.9" || { echo "Выберите pnpm из package.json"; exit 1; }
+	@test "$$(uv --version | cut -d ' ' -f 2)" = "$$(cat .uv-version)" || { echo "Выберите uv из .uv-version"; exit 1; }
+	@test -e .env || (set -C; cp -n .env.example .env)
+	pnpm install --frozen-lockfile
+	uv sync --locked --project apps/api
+
+dev: db-up
+	$(MAKE) migrate
+	$(API) python scripts/dev.py
+
+db-up:
+	docker compose up -d --wait --wait-timeout 60 db
+
+db-down:
+	docker compose down
+
+migrate:
+	$(API) --env-file .env alembic -c apps/api/alembic.ini upgrade head
+
+contract:
+	$(API) python apps/api/export_openapi.py --check
+
+check: contract
+	$(WEB) check
+	pnpm format:check
+	$(API) ruff check --config apps/api/pyproject.toml apps/api scripts
+	$(API) ruff format --check --config apps/api/pyproject.toml apps/api scripts
+	cd apps/api && uv run --locked mypy
+	actionlint
+
+format:
+	pnpm format
+	$(API) ruff check --fix --config apps/api/pyproject.toml apps/api scripts
+	$(API) ruff format --config apps/api/pyproject.toml apps/api scripts
+
+test:
+	$(WEB) test
+	cd apps/api && uv run --locked pytest
+
+test-db:
+	$(API) --env-file .env python apps/api/check_database.py
+
+build:
+	$(WEB) build
+	cd apps/api && uv run --locked python -c "from app.main import app; assert app.openapi()"
