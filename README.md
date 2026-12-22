@@ -35,3 +35,21 @@ VOTEAX_TEST_POSTGRES_URL=postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/
 ```
 
 [Проверка Vercel Preview](docs/preview.md)
+
+### Браузерная приёмка
+
+Поднимите локальную PostgreSQL и создайте отдельную базу `voteax_e2e`. Установите
+Playwright-браузеры и запустите приёмку по адресу `127.0.0.1:13108`.
+
+```sh
+make db-up
+docker compose exec -T db createdb -U voteax voteax_e2e
+pnpm exec playwright install chromium --only-shell
+pnpm exec playwright install webkit
+VOTEAX_E2E_DB_URL=postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/voteax_e2e make e2e
+```
+
+Команда собирает фронтенд, применяет миграции к тестовой базе и запускает оба
+браузера. Тестовые сервисы автоматически останавливаются. Снимки проверенных
+экранов остаются в `test-results/`. Запись браузерных трасс и видео отключена,
+чтобы ссылки ведущего не попадали в артефакты CI.

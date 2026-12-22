@@ -1,7 +1,7 @@
 API := uv run --locked --project apps/api
 WEB := pnpm --filter @voteax/web run
 
-.PHONY: setup dev db-up db-down migrate contract check format test test-db test-postgres build
+.PHONY: setup dev db-up db-down migrate contract check format test test-db test-postgres build e2e
 
 setup:
 	@test "$$(node -v)" = "v$$(cat .nvmrc)" || { echo "Выберите Node.js из .nvmrc"; exit 1; }
@@ -55,3 +55,8 @@ test-postgres:
 build:
 	$(WEB) build
 	cd apps/api && uv run --locked python -c "from app.main import app; assert app.openapi()"
+
+e2e:
+	@test -n "$$VOTEAX_E2E_DB_URL" || { echo "Укажите VOTEAX_E2E_DB_URL для локальной базы voteax_e2e"; exit 1; }
+	API_INTERNAL_URL=http://127.0.0.1:18108 $(WEB) build
+	pnpm exec playwright test $(PLAYWRIGHT_ARGS)

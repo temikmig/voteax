@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 
 import {
@@ -33,9 +40,18 @@ type Props = {
   onCreate?: (draft: CreateInput) => void | Promise<void>;
 };
 
+const subscribeToHydration = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 const EMPTY_DRAFT = { question: "", options: [{ label: "" }, { label: "" }] };
 
 export function CreatePollForm({ initialDraft, onCreate }: Props) {
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    clientSnapshot,
+    serverSnapshot,
+  );
   const id = useId();
   const router = useRouter();
   const request = useRef<{ payload: string; key: string } | null>(null);
@@ -140,7 +156,13 @@ export function CreatePollForm({ initialDraft, onCreate }: Props) {
         <p className={styles.note}>
           Один вопрос и от двух до шести вариантов. Ссылка действует 7 суток.
         </p>
-        <form className={styles.form} onSubmit={submit} noValidate>
+        <form
+          className={styles.form}
+          onSubmit={submit}
+          inert={!hydrated}
+          aria-busy={!hydrated || isSubmitting}
+          noValidate
+        >
           <div className={styles.field}>
             <label htmlFor={`${id}-question`}>Вопрос</label>
             <textarea
@@ -245,6 +267,7 @@ export function CreatePollForm({ initialDraft, onCreate }: Props) {
           value={selected}
           onChange={setSelected}
           name={`${id}-preview-choice`}
+          disabled={!hydrated}
         />
       </section>
     </div>
