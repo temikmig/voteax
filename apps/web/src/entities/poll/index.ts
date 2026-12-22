@@ -5,3 +5,4 @@ export { QuestionBlock } from "./QuestionBlock";
 export { ResultRow, ResultsChart } from "./ResultsChart";
 export { formatVoteCount, summarizeResults } from "./model";
 export type { Option, PollState, ResultOption } from "./model";
+export { clearDraft, loadDraft, saveDraft } from "./draft";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { UnavailablePoll } from "@/features/live-poll";
+import { ProjectorPoll } from "@/features/live-poll";
 
 export const metadata: Metadata = {
   title: "Опрос — Из зала",
@@ -7,6 +7,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function PollPage() {
-  return <UnavailablePoll mode="projector" />;
+export default async function PollPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  return <ProjectorPoll key={id} code={id} />;
 }
