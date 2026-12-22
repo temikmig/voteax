@@ -12,6 +12,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.90.21",
     "next": "16.5.3",
     "openapi-fetch": "0.17.0",
     "qrcode.react": "4.2.0",

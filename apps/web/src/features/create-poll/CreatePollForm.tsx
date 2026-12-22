@@ -1,9 +1,23 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 
-import { ChoiceGroup, QuestionBlock } from "@/entities/poll";
+import {
+  ChoiceGroup,
+  QuestionBlock,
+  clearDraft,
+  loadDraft,
+} from "@/entities/poll";
+import {
+  api,
+  ApiError,
+  apiErrorMessage,
+  ensureSession,
+  jsonHeaders,
+  read,
+} from "@/shared/api/client";
 
 import {
   type CreateInput,
@@ -23,6 +37,8 @@ const EMPTY_DRAFT = { question: "", options: [{ label: "" }, { label: "" }] };
 
 export function CreatePollForm({ initialDraft, onCreate }: Props) {
   const id = useId();
+  const router = useRouter();
+  const request = useRef<{ payload: string; key: string } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [failure, setFailure] = useState("");
@@ -31,6 +47,8 @@ export function CreatePollForm({ initialDraft, onCreate }: Props) {
     register,
     handleSubmit,
     getValues,
+    reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<PollDraft>({ defaultValues: initialDraft ?? EMPTY_DRAFT });
   const { fields, append, remove } = useFieldArray({
@@ -43,24 +61,77 @@ export function CreatePollForm({ initialDraft, onCreate }: Props) {
     label: values.options?.[index]?.label || `Вариант ${index + 1}`,
   }));
 
-  const submit = handleSubmit(async (draft) => {
-    setFailure("");
-    if (!onCreate) {
-      setFailure(
-        "Отправка опроса пока недоступна. Введённые ответы сохранены в форме.",
-      );
-      return;
+  useEffect(() => {
+    const draft = initialDraft ? undefined : loadDraft();
+    if (draft) {
+      reset({
+        question: draft.question,
+        options: draft.options.map((label) => ({ label })),
+      });
+      clearDraft();
     }
-    try {
-      await onCreate(normalizeDraft(draft));
-    } catch (error) {
-      setFailure(
-        error instanceof Error
-          ? error.message
-          : "Не удалось создать опрос. Попробуйте ещё раз.",
-      );
-    }
-  });
+  }, [initialDraft, reset]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    void handleSubmit(async (draft) => {
+      setFailure("");
+      const input = normalizeDraft(draft);
+      try {
+        if (onCreate) {
+          await onCreate(input);
+          return;
+        }
+        const payload = JSON.stringify(input);
+        if (request.current?.payload !== payload) {
+          const bytes = crypto.getRandomValues(new Uint8Array(16));
+          const key = Array.from(bytes, (byte) =>
+            byte.toString(16).padStart(2, "0"),
+          ).join("");
+          request.current = { payload, key };
+        }
+        await ensureSession();
+        const poll = read(
+          await api.POST("/api/v1/polls", {
+            params: {
+              header: {
+                ...jsonHeaders,
+                "Idempotency-Key": request.current.key,
+              },
+            },
+            body: input,
+          }),
+        );
+        router.push(`/host/${encodeURIComponent(poll.code)}`);
+      } catch (error) {
+        let first = true;
+        if (error instanceof ApiError) {
+          for (const issue of error.errors) {
+            const message =
+              issue.code === "duplicate_option"
+                ? "Этот вариант уже есть."
+                : "Проверьте значение.";
+            const option = /^options\.(\d+)$/.exec(issue.field);
+            if (
+              issue.field === "question" ||
+              (option && Number(option[1]) < draft.options.length)
+            ) {
+              const field =
+                issue.field === "question"
+                  ? "question"
+                  : (`options.${Number(option?.[1])}.label` as const);
+              setError(
+                field,
+                { type: "server", message },
+                { shouldFocus: first },
+              );
+              first = false;
+            }
+          }
+        }
+        setFailure(apiErrorMessage(error));
+      }
+    })(event);
+  }
 
   return (
     <div className={styles.layout}>
