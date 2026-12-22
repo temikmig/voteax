@@ -1,0 +1,127 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full CI-verified main commit
+        required: true
+      approval:
+        description: Repeat the exact SHA to approve production deployment and promotion
+        required: true
+      previous_url:
+        description: Previous immutable Vercel hostname (empty for separately approved first release)
+      previous_sha:
+        description: Previous full deployment revision
+      first_release:
+        description: I approve a first release with no automatic rollback target
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: voteax-production-release
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  RELEASE_SHA: ${{ inputs.sha }}
+  PREVIOUS_URL: ${{ inputs.previous_url }}
+  PREVIOUS_SHA: ${{ inputs.previous_sha }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify explicit approval and immutable CI evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVAL: ${{ inputs.approval }}
+          IS_FIRST: ${{ inputs.first_release }}
+        run: |
+          test "$APPROVAL" = "$RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          if [ "$IS_FIRST" = true ]; then
+            test -z "$PREVIOUS_URL$PREVIOUS_SHA"
+          else
+            test -n "$PREVIOUS_URL"
+            test -n "$PREVIOUS_SHA"
+          fi
+          python3 scripts/release_verify.py production "$RELEASE_SHA"
+
+  migrate:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: apps/api/.python-version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: pipx install "uv==$(cat .uv-version)"
+      - name: Verify the prior deployment before touching the database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          PUBLIC_HOST: ${{ vars.VERCEL_PUBLIC_HOST }}
+        run: |
+          python3 scripts/release_verify.py production "$RELEASE_SHA"
+          python3 scripts/release_cloud.py previous "$PUBLIC_HOST" "$PREVIOUS_URL" "$PREVIOUS_SHA"
+      - name: Apply migration with direct scoped role
+        env:
+          PYTHONPATH: apps/api
+          VOTEAX_RELEASE_DB_HOST: ${{ vars.VOTEAX_RELEASE_DB_HOST }}
+          VOTEAX_RELEASE_DB_NAME: ${{ vars.VOTEAX_RELEASE_DB_NAME }}
+          VOTEAX_MIGRATION_DATABASE_URL: ${{ secrets.VOTEAX_MIGRATION_DATABASE_URL }}
+        run: uv run --locked --project apps/api python scripts/release_migrate.py
+
+  deploy:
+    needs: migrate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - name: Stage and verify the checked archive before promoting it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          PUBLIC_HOST: ${{ vars.VERCEL_PUBLIC_HOST }}
+        shell: bash
+        run: |
+          python3 scripts/release_verify.py production "$RELEASE_SHA"
+          python3 scripts/release_cloud.py previous "$PUBLIC_HOST" "$PREVIOUS_URL" "$PREVIOUS_SHA"
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          archive="$(mktemp -d)"
+          trap 'rm -rf -- "$archive"' EXIT
+          git archive "$RELEASE_SHA" | tar -xf - -C "$archive"
+          staged="$(python3 scripts/release_cloud.py stage "$PUBLIC_HOST" "$PREVIOUS_URL" "$PREVIOUS_SHA" --source "$archive" --sha "$RELEASE_SHA")"
+          python3 scripts/release_verify.py production "$RELEASE_SHA"
+          python3 scripts/release_cloud.py publish "$PUBLIC_HOST" "$PREVIOUS_URL" "$PREVIOUS_SHA" \
+            --staged "$staged" --sha "$RELEASE_SHA"
+          printf 'Published revision `%s` at https://%s\n' "$RELEASE_SHA" "$PUBLIC_HOST" >> "$GITHUB_STEP_SUMMARY"
