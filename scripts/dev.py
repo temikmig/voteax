@@ -19,6 +19,7 @@ COMMANDS = (
         "--env-file",
         ".env",
         "uvicorn",
+        "--no-access-log",
         "app.main:app",
         "--app-dir",
         "apps/api",

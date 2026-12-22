@@ -10,6 +10,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     public readonly errors: readonly FieldIssue[] = [],
+    public readonly retryAfter?: number,
   ) {
     super(code);
     this.name = "ApiError";
@@ -20,12 +21,28 @@ export const api = createClient<paths>({
   credentials: "same-origin",
   cache: "no-store",
   redirect: "error",
+  fetch: (request) =>
+    fetch(request, {
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+    }),
 });
 
 export const jsonHeaders = {
   "X-Poll-Client": "voteax-web",
   "Content-Type": "application/json",
 } as const;
+
+function parseRetryAfter(value: string | null) {
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) {
+    const delay = Number(value) * 1000;
+    return Number.isFinite(delay) ? delay : undefined;
+  }
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp)
+    ? Math.max(0, timestamp - Date.now())
+    : undefined;
+}
 
 export function read<T>(result: {
   data?: T;
@@ -40,6 +57,7 @@ export function read<T>(result: {
     result.response.status,
     typeof problem?.code === "string" ? problem.code : "http_error",
     Array.isArray(problem?.errors) ? problem.errors : [],
+    parseRetryAfter(result.response.headers.get("Retry-After")),
   );
 }
 

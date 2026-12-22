@@ -29,6 +29,7 @@ interface HostPollProps {
   screenHref: string;
   expiresAt: string;
   connection?: Connection;
+  lastUpdated?: string;
   busy?: boolean;
   error?: string;
   notice?: string;
@@ -45,6 +46,7 @@ export function HostPollView({
   screenHref,
   expiresAt,
   connection = "online",
+  lastUpdated,
   busy = false,
   error,
   notice,
@@ -81,7 +83,11 @@ export function HostPollView({
         <p className="eyebrow">Управление опросом</p>
         <QuestionBlock question={poll.question} />
         <div className={styles["host-status"]}>
-          <PollStatus state={poll.state} connection={connection} />
+          <PollStatus
+            state={poll.state}
+            connection={connection}
+            lastUpdated={lastUpdated}
+          />
           <p>
             Доступ до{" "}
             <time dateTime={expiresAt}>

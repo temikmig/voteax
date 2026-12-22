@@ -11,10 +11,10 @@ import {
   jsonHeaders,
   read,
 } from "@/shared/api/client";
-import type { components } from "@/shared/api/schema";
 import { saveDraft } from "@/entities/poll";
 import { HostPollView } from "./host-poll-view";
 import { UnavailablePoll } from "./unavailable-poll";
+import { publicResultKey, usePublicResults } from "./public-results";
 import styles from "./live-poll.module.css";
 
 function takeHostKey() {
@@ -40,7 +40,7 @@ export function HostPoll({ code }: { code: string }) {
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const hostKey = ["host", code] as const;
-  const resultsKey = ["poll-results", code] as const;
+  const resultsKey = publicResultKey(code);
   const path = { code };
   const host = useQuery({
     queryKey: hostKey,
@@ -48,7 +48,7 @@ export function HostPoll({ code }: { code: string }) {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnMount: "always",
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!consumed.current) {
         key.current = takeHostKey();
         consumed.current = true;
@@ -58,30 +58,20 @@ export function HostPoll({ code }: { code: string }) {
           await api.POST("/api/v1/polls/{code}/host/access", {
             params: { path, header: jsonHeaders },
             body: { key: key.current },
+            signal,
           }),
         );
         key.current = null;
       }
       return read(
-        await api.GET("/api/v1/polls/{code}/host", { params: { path } }),
-      );
-    },
-  });
-  const results = useQuery<components["schemas"]["ResultsBody"]>({
-    queryKey: resultsKey,
-    enabled: host.isSuccess,
-    retry: false,
-    refetchInterval: (query) =>
-      query.state.data?.state === "closed" ? false : 2000,
-    refetchOnWindowFocus: (query) => query.state.data?.state !== "closed",
-    queryFn: async ({ signal }) =>
-      read(
-        await api.GET("/api/v1/polls/{code}/results", {
+        await api.GET("/api/v1/polls/{code}/host", {
           params: { path },
           signal,
         }),
-      ),
+      );
+    },
   });
+  const results = usePublicResults(code, host.isSuccess);
 
   const mutation = useMutation({
     mutationFn: async (command: "open" | "close") => {
@@ -190,7 +180,8 @@ export function HostPoll({ code }: { code: string }) {
       expiresAt={details.expires_at}
       screenHref={`/screen/${code}`}
       busy={mutation.isPending}
-      connection={results.isError ? "offline" : "online"}
+      connection={results.lastUpdated ? "offline" : "online"}
+      lastUpdated={results.lastUpdated}
       error={actionError}
       notice={notice}
       onOpen={() => mutation.mutate("open")}

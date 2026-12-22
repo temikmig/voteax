@@ -14,9 +14,10 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, event, func, select, text, update
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.schema import CreateSchema, DropSchema
 
+from app.db import configure_runtime_engine
 from app.polls.domain import (
     CreatedPoll,
     PollConflict,
@@ -90,6 +91,29 @@ def create_open(service: PollService, key: str = "key") -> CreatedPoll:
     created = service.create_poll("creator", key, "Вопрос", ["Да", "Нет"])
     service.open_poll(created.poll.code)
     return created
+
+
+def test_runtime_transaction_bounds_lock_wait_and_releases_connection(
+    postgres_engine: Engine,
+) -> None:
+    bounded = create_engine(postgres_engine.url, pool_size=1, max_overflow=0)
+    configure_runtime_engine(bounded)
+    try:
+        with postgres_engine.begin() as holder:
+            holder.exec_driver_sql("LOCK TABLE polls IN ACCESS EXCLUSIVE MODE")
+            with pytest.raises(OperationalError) as failure:
+                with bounded.begin() as contender:
+                    assert (
+                        contender.exec_driver_sql("SHOW statement_timeout").scalar_one()
+                        == "5s"
+                    )
+                    contender.execute(select(polls.c.id))
+            assert failure.value.orig.sqlstate == "55P03"
+        with bounded.begin() as connection:
+            assert connection.exec_driver_sql("SHOW lock_timeout").scalar_one() == "2s"
+            connection.execute(select(polls.c.id))
+    finally:
+        bounded.dispose()
 
 
 def test_create_normalizes_and_retries_idempotently(service: PollService) -> None:

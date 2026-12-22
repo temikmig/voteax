@@ -16,12 +16,14 @@ interface ProjectorPollProps {
   poll: PollResultsViewData;
   publicUrl: string;
   connection?: Connection;
+  lastUpdated?: string;
 }
 
 export function ProjectorPollView({
   poll,
   publicUrl,
   connection = "online",
+  lastUpdated,
 }: ProjectorPollProps) {
   const closed = poll.state === "closed";
 
@@ -33,7 +35,11 @@ export function ProjectorPollView({
       <header className={styles["projector-header"]}>
         <div className={styles["projector-meta"]}>
           <span className="wordmark">Из зала</span>
-          <PollStatus state={poll.state} connection={connection} />
+          <PollStatus
+            state={poll.state}
+            connection={connection}
+            lastUpdated={lastUpdated}
+          />
         </div>
         <QuestionBlock question={poll.question} />
       </header>

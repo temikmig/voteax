@@ -7,6 +7,7 @@ from app.http.guard import MutationGuard
 from app.http.routes import router as polls_router
 from app.preview import router as preview_router
 from app.problems import FieldIssue, ProblemBody, install_problem_handlers
+from app.telemetry import RequestTelemetry
 
 
 class PollApplication(FastAPI):
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
         title="Из зала", version="0.1.0", openapi_url="/api/v1/openapi.json"
     )
     application.add_middleware(MutationGuard)
+    application.add_middleware(RequestTelemetry)
     install_problem_handlers(application)
     application.include_router(health_router)
     application.include_router(polls_router)

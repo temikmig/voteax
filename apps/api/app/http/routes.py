@@ -16,6 +16,7 @@ from app.http.storage import charge, cleanup_expired
 from app.polls.domain import CreatedPoll, PollState, Results, Vote
 from app.polls.service import PollService
 from app.problems import Problem
+from app.telemetry import emit, request_id
 
 
 class Payload(BaseModel):
@@ -397,4 +398,10 @@ def cleanup(request: Request, response: Response, engine: Db) -> CleanupBody:
         rate_buckets += deleted_buckets
         if max(deleted_polls, deleted_buckets) < 100:
             break
+    emit(
+        "cleanup_succeeded",
+        request_id=request_id(),
+        polls=polls,
+        rate_buckets=rate_buckets,
+    )
     return CleanupBody(polls=polls, rate_buckets=rate_buckets)
