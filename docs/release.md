@@ -1,0 +1,53 @@
+# Выпуск и восстановление
+
+Решения по изоляции и полномочиям описаны в [ADR выпуска](ai/adr/09-release.md). Production и Preview используют разные проекты Vercel, базы Neon и ключи. Выкладку из Git отключает `vercel.json`. Изменения по одному SHA допускаются после полного успешного CI, включая Chromium и WebKit.
+
+## Первый выпуск под контролем владельца
+
+Workflow выпуска подготовлен для окружения GitHub `production`. Пока оно не настроено с безопасной областью секретов, владелец выполняет первый выпуск через уже авторизованные CLI. Этот путь использует те же скрипты проверки, что workflow, и не переносит персональный токен Vercel или пароль мигратора в GitHub. Не запускайте локальную выкладку одновременно с workflow.
+
+1. Владелец подтверждает первый выпуск для точного SHA. В новом проекте проверяет план, домен, готовность Production БД и точные области переменных. В `VOTEAX_DATABASE_URL` хранится только pooled TLS DSN ограниченной роли. Остальные секреты — `VOTEAX_SESSION_SECRET`, `VOTEAX_HOST_SECRET`, `VOTEAX_REF_SECRET` и `CRON_SECRET`. DSN мигратора передаётся только процессу миграции, из проверенного прямого подключения.
+2. Если база ещё не подготовлена, примените миграции из проверенного коммита, указав прямой DSN через защищённое окружение, а также ожидаемые несекретные `VOTEAX_RELEASE_DB_HOST` и `VOTEAX_RELEASE_DB_NAME`. Для уже мигрированной выделенной базы готовность подтвердит защищённый кандидат до переключения домена.
+
+   ```sh
+   PYTHONPATH=apps/api uv run --locked --project apps/api python scripts/release_migrate.py
+   ```
+
+3. Используйте `gh` и Vercel CLI 69.7.0 с авторизацией владельца. Укажите точный SHA после его проверки владельцем и параметры целевого проекта. Команды не читают токены из файлов и не требуют вводить секреты в аргументы.
+
+   ```sh
+   export GH_REPO=temikmig/voteax
+   export VERCEL_SCOPE=temikmigs-projects
+   export VERCEL_TEAM_ID=team_mBWRufZL2qYo2yBLO4sA27Bf
+   export VERCEL_PROJECT_ID=prj_xo77W5nMb5khcslaqu6VsGholrLW
+   public=voteax-live.vercel.app
+   sha="$(git rev-parse HEAD)"
+   python3 scripts/release_verify.py production "$sha"
+   archive="$(mktemp -d)"
+   git archive "$sha" | tar -xf - -C "$archive"
+   staged="$(python3 scripts/release_cloud.py stage "$public" '' '' --source "$archive" --sha "$sha")"
+   printf '%s\n' "$staged"
+   ```
+
+4. Скрипт проверки кандидата обращается к нему только по HTTPS и читает главную, статику, обе ручки здоровья и публичный API. При ошибке не назначайте домен. После успешной проверки и подтверждения владельца продвиньте тот же неизменяемый deployment.
+
+   ```sh
+   python3 scripts/release_verify.py production "$sha"
+   python3 scripts/release_cloud.py publish "$public" '' '' --staged "$staged" --sha "$sha"
+   ```
+
+Если это первый выпуск, у домена ещё нет предыдущей рабочей выкладки. При ошибке до продвижения публичный домен оставляют неназначенным. При ошибке после назначения владелец проверяет состояние операции в Vercel и снимает публичный доступ к проекту до восстановления. Автоматический откат в пустом проекте невозможен.
+
+## Последующие выпуски
+
+`release.yml` запускает владелец с ветки `main`, повторяя полный SHA в поле подтверждения. Требуются прежний immutable hostname и его SHA. Повторный запуск в той же попытке запрещён. `production` получает переменные `VERCEL_SCOPE`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, `VERCEL_PUBLIC_HOST`, `VOTEAX_RELEASE_DB_HOST` и `VOTEAX_RELEASE_DB_NAME`, а также секреты `VERCEL_TOKEN` и `VOTEAX_MIGRATION_DATABASE_URL`. Секреты добавляет владелец только в настроенное доверенное окружение. [Доступность окружений и защиты GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+
+API MVP ожидает точную ревизию Alembic. Поэтому текущий workflow отказывает до миграции, если уже есть предыдущая публичная версия и целевой head меняется. Для будущей схемы сначала выпустите обратно совместимый переход, проверьте его и следующую схему на копии данных, затем обновите этот gate по зафиксированному контракту. Миграция live БД никогда не откатывается автоматически.
+
+После неудачной проверки публичного адреса автоматический откат выполняется только если алиас всё ещё принадлежит кандидату, нет незавершённой операции с алиасом, прежний deployment заранее проверен и его ревизия совместима. При таймауте продвижения операция Vercel может продолжаться. Сверьте фактического владельца алиаса и состояние операции через Vercel, прежде чем повторять выпуск. [Отложенное продвижение](https://vercel.com/docs/deployments/promoting-a-deployment) и [откат](https://vercel.com/docs/instant-rollback)
+
+## Проверенные Preview для PR
+
+Workflow `preview.yml` выключен, пока владелец не установит флаг `VOTEAX_PREVIEW_ENABLED=true`. Он принимает только принадлежащий репозиторию открытый PR с актуальным SHA и прошедшим CI. Владелец проверяет изменения и запускает первый ручной dispatch из main. У PR из форков работают только обычные проверки без секретов.
+
+Окружение `preview` получает `VERCEL_TOKEN` и `PREVIEW_NEON_API_KEY`, а также переменные `PREVIEW_VERCEL_PROJECT_ID`, `PREVIEW_VERCEL_SCOPE`, `PREVIEW_NEON_PROJECT_ID`, `PREVIEW_NEON_PARENT_BRANCH_ID`, `PREVIEW_NEON_DATABASE`, `PREVIEW_NEON_MIGRATION_ROLE` и `PREVIEW_NEON_RUNTIME_ROLE`. Нужны защищённый проект Vercel Services и выделенный пустой шаблон Neon с раздельными ролями. Branch TTL — 72 часа. Закрытие PR и ежедневная проверка очищают только ресурсы с ожидаемыми метками репозитория и PR. Перед включением пройдите проверку выпуска и очистки на тестовом проекте. [Ветки Neon через API](https://neon.com/docs/guides/branching-neon-api)

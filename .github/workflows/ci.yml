@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -34,10 +35,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      VOTEAX_REVISION: ${{ github.sha }}
+      VOTEAX_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -51,6 +53,9 @@ jobs:
       - run: uv run --locked --project apps/api ruff format --check --config apps/api/pyproject.toml apps/api scripts
       - run: cd apps/api && uv run --locked mypy
       - run: cd apps/api && uv run --locked pytest
+      - run: uv run --locked --project apps/api pytest scripts/tests/test_release_gate.py scripts/preview_ci_test.py
+      - run: uv run --locked --project apps/api pytest scripts/tests
+      - run: python3 -m unittest discover -s scripts -p '*_test.py'
       - run: cp .env.example .env
       - run: make db-up && make migrate && make test-db
       - name: Test poll transactions against PostgreSQL
@@ -81,9 +86,8 @@ jobs:
           curl -fsS --max-time 15 "$origin/" > /tmp/voteax-page.html
           grep -q 'Из зала' /tmp/voteax-page.html
       - name: Install Chromium and WebKit
-        run: |
-          pnpm exec playwright install --with-deps chromium --only-shell
-          pnpm exec playwright install --with-deps webkit
+        timeout-minutes: 7
+        run: pnpm exec playwright install --with-deps --only-shell chromium webkit
       - name: Accept the built app in Chromium and WebKit
         env:
           VOTEAX_E2E_DB_URL: postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/voteax_e2e
@@ -108,6 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
       - run: |

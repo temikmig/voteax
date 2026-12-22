@@ -211,7 +211,9 @@ test("six long options reflow at required sizes and remain keyboard operable", a
   await voter.goto(`${origin}/v/${code}`);
   const radios = voter.getByRole("radio");
   await expect(radios).toHaveCount(6);
+  await expect(radios.first()).toBeEnabled();
   await radios.first().focus();
+  await expect(radios.first()).toBeFocused();
   await voter.keyboard.press("Space");
   await expect(radios.first()).toBeChecked();
   await voter.keyboard.press("ArrowRight");
