@@ -8,7 +8,7 @@ import subprocess
 from typing import Any
 from urllib.request import Request, urlopen
 
-JOBS = {"web", "api", "workflows", "required"}
+JOBS = {"web", "api", "e2e", "workflows", "required"}
 
 
 def api(path: str) -> Any:
