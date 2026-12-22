@@ -33,6 +33,16 @@ def test_staged_deploy_accepts_cli_url_or_json_without_accepting_other_hosts(mod
         cloud.staged_hostname(b'{"deployment":{"url":"https://other.invalid"}}')
 
 
+def test_missing_protection_credential_does_not_run_provider_cli(modules, monkeypatch):
+    _, cloud = modules
+    monkeypatch.delenv("VERCEL_AUTOMATION_BYPASS_SECRET", raising=False)
+    command = Mock()
+    monkeypatch.setattr(cloud, "cli", command)
+    with pytest.raises(ValueError, match="authorized release automation credential"):
+        cloud.stage(PUBLIC, "archive", SHA, "", "")
+    command.assert_not_called()
+
+
 def test_ci_requires_latest_green_attempt_and_all_jobs(modules, monkeypatch):
     verify, _ = modules
     monkeypatch.setenv("GH_REPO", "owner/repo")
