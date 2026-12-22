@@ -124,4 +124,4 @@ jobs:
           python3 scripts/release_verify.py production "$RELEASE_SHA"
           python3 scripts/release_cloud.py publish "$PUBLIC_HOST" "$PREVIOUS_URL" "$PREVIOUS_SHA" \
             --staged "$staged" --sha "$RELEASE_SHA"
-          printf 'Published revision `%s` at https://%s\n' "$RELEASE_SHA" "$PUBLIC_HOST" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published revision %s at https://%s\n' "$RELEASE_SHA" "$PUBLIC_HOST" >> "$GITHUB_STEP_SUMMARY"
