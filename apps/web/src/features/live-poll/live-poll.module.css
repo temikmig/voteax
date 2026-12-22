@@ -1,0 +1,218 @@
+.audience {
+  max-width: 39rem;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2rem) 2rem;
+}
+
+.host {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+.intro {
+  display: grid;
+  gap: clamp(0.75rem, 2vw, 1.25rem);
+  margin-block: clamp(2.25rem, 6vw, 4.25rem) 1.75rem;
+}
+
+.intro > p,
+.host-status > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.host-top,
+.host-status,
+.host-actions,
+.result-heading,
+.projector-meta,
+.projector-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.host-top,
+.result-heading,
+.projector-meta,
+.projector-footer {
+  justify-content: space-between;
+}
+
+.host-top > a:last-child {
+  text-align: center;
+}
+
+.host-status :where(time) {
+  font-variant-numeric: tabular-nums;
+}
+
+.host-actions > :is(button, form) {
+  flex: none;
+  max-width: 100%;
+}
+
+.host-results,
+.host-results-only {
+  display: grid;
+  gap: clamp(1.75rem, 5vw, 3.5rem);
+  margin-block-start: 2rem;
+  padding-block-start: 1.5rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.host-results > section,
+.host-results-only > section,
+.projector-results > section,
+.projector-results-only > section {
+  min-width: 0;
+}
+
+.host-join {
+  place-self: start center;
+  width: min(100%, 20rem);
+}
+
+.result-heading h2,
+.projector-footer p {
+  margin: 0;
+}
+
+.total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.host .total {
+  color: var(--muted);
+}
+
+.receipt,
+.error {
+  margin-block: 0 1.5rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--accent);
+}
+
+.vote-form {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.vote-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding-block: 0.5rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+  background: var(--paper);
+}
+
+.vote-actions button {
+  width: 100%;
+}
+
+.audience-results {
+  margin-block-start: 2rem;
+}
+
+.dialog {
+  width: min(29rem, calc(100vw - 2rem));
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(20 18 15 / 70%);
+}
+
+.dialog h2 {
+  margin-block: 0 0.75rem;
+}
+
+.dialog p {
+  margin-block: 0 1.5rem;
+}
+
+.projector {
+  --paper: rgb(24 23 21);
+  --surface: rgb(34 33 30);
+  --ink: rgb(251 247 238);
+  --muted: rgb(207 198 180);
+  --line: rgb(103 95 83);
+  --track: rgb(67 61 54);
+  --bar: rgb(249 113 88);
+  --accent: rgb(250 132 110);
+  --accent-text: rgb(31 20 17);
+  --focus: rgb(250 132 110);
+  --size-question: clamp(2rem, 4.8vw, 5.4rem);
+  --size-result: clamp(1.05rem, 1.3vw, 1.65rem);
+  --result-bar-height: clamp(0.5rem, 0.7vw, 0.8rem);
+  --size-qr: clamp(10rem, 16vw, 17rem);
+
+  display: flex;
+  min-height: 100svh;
+  max-width: none;
+  flex-direction: column;
+  gap: clamp(1rem, 3vh, 3rem);
+  margin: 0;
+  padding: clamp(1rem, 4vw, 4.5rem);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.projector[data-density="compact"] {
+  --size-question: clamp(2rem, 3.7vw, 4.25rem);
+}
+
+.projector-header {
+  display: grid;
+  gap: clamp(1rem, 3vh, 2.5rem);
+}
+
+.projector-results {
+  display: grid;
+  gap: clamp(1.25rem, 4vw, 4rem);
+  align-items: start;
+}
+
+.projector-results-only {
+  width: 100%;
+}
+
+.projector-join {
+  justify-self: center;
+  width: min(100%, 20rem);
+}
+
+.projector-footer {
+  margin-block-start: auto;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.projector-footer .total {
+  color: var(--ink);
+  font-size: clamp(1.4rem, 2.8vw, 2.4rem);
+}
+
+@media (width >= 52rem) {
+  .host-results {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.45fr);
+  }
+
+  .projector-results {
+    grid-template-columns: minmax(0, 1fr) clamp(12rem, 22vw, 20rem);
+  }
+}

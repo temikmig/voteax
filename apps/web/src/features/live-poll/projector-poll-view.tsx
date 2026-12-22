@@ -1,0 +1,71 @@
+import {
+  formatVoteCount,
+  JoinPanel,
+  PollStatus,
+  QuestionBlock,
+  ResultsChart,
+} from "@/entities/poll";
+import {
+  totalVotes,
+  type Connection,
+  type PollResultsViewData,
+} from "./view-data";
+import styles from "./live-poll.module.css";
+
+interface ProjectorPollProps {
+  poll: PollResultsViewData;
+  publicUrl: string;
+  connection?: Connection;
+}
+
+export function ProjectorPollView({
+  poll,
+  publicUrl,
+  connection = "online",
+}: ProjectorPollProps) {
+  const closed = poll.state === "closed";
+
+  return (
+    <main
+      className={styles.projector}
+      data-density={poll.results.length >= 5 ? "compact" : undefined}
+    >
+      <header className={styles["projector-header"]}>
+        <div className={styles["projector-meta"]}>
+          <span className="wordmark">Из зала</span>
+          <PollStatus state={poll.state} connection={connection} />
+        </div>
+        <QuestionBlock question={poll.question} />
+      </header>
+      <div
+        className={
+          closed
+            ? styles["projector-results-only"]
+            : styles["projector-results"]
+        }
+      >
+        <section aria-label="Результаты опроса">
+          <ResultsChart
+            options={poll.results}
+            final={closed}
+            showTotal={false}
+          />
+        </section>
+        {!closed && (
+          <aside
+            className={styles["projector-join"]}
+            aria-label="Присоединение к опросу"
+          >
+            <JoinPanel url={publicUrl} />
+          </aside>
+        )}
+      </div>
+      <footer className={styles["projector-footer"]}>
+        <p>Всего ответов</p>
+        <p className={styles.total}>
+          {formatVoteCount(totalVotes(poll.results))}
+        </p>
+      </footer>
+    </main>
+  );
+}
