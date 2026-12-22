@@ -10,13 +10,18 @@ from sqlalchemy.engine import URL, make_url
 
 def database_url() -> URL:
     url = make_url(os.environ.get("VOTEAX_E2E_DB_URL", ""))
+    ci_service = (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and url.host == "e2e-postgres"
+        and url.port == 5432
+    )
     if (
         url.get_backend_name() != "postgresql"
-        or url.host not in ("127.0.0.1", "localhost", "::1")
+        or (url.host not in ("127.0.0.1", "localhost", "::1") and not ci_service)
         or url.database != "voteax_e2e"
         or url.query
     ):
-        raise SystemExit("VOTEAX_E2E_DB_URL must address local PostgreSQL voteax_e2e")
+        raise SystemExit("VOTEAX_E2E_DB_URL must use isolated database voteax_e2e")
     return url.set(drivername="postgresql+psycopg")
 
 

@@ -85,15 +85,49 @@ jobs:
           jq -e --arg sha "$VOTEAX_REVISION" '. == {status: "ok", revision: $sha}' /tmp/voteax-ready.json
           curl -fsS --max-time 15 "$origin/" > /tmp/voteax-page.html
           grep -q 'Из зала' /tmp/voteax-page.html
-      - name: Install Chromium and WebKit
-        timeout-minutes: 7
-        run: pnpm exec playwright install --with-deps --only-shell chromium webkit
+      - if: always()
+        run: docker compose down
+
+  e2e:
+    needs: [web, api]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
+      options: --ipc=host
+    services:
+      e2e-postgres:
+        image: postgres:17.9
+        env:
+          POSTGRES_DB: voteax_e2e
+          POSTGRES_USER: voteax
+          POSTGRES_PASSWORD: voteax_dev
+        options: >-
+          --health-cmd "pg_isready -U voteax -d voteax_e2e"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: apps/api/.python-version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: python3 -m pip install "uv==$(cat .uv-version)"
+      - run: uv sync --locked --project apps/api
+      - run: corepack enable && pnpm install --frozen-lockfile
       - name: Accept the built app in Chromium and WebKit
         env:
-          VOTEAX_E2E_DB_URL: postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/voteax_e2e
+          VOTEAX_E2E_DB_URL: postgresql+psycopg://voteax:voteax_dev@e2e-postgres:5432/voteax_e2e
+          API_INTERNAL_URL: http://127.0.0.1:18108
         run: |
-          docker compose exec -T db createdb -U voteax voteax_e2e
-          make e2e
+          pnpm --filter @voteax/web run build
+          pnpm exec playwright test
       - name: Archive public screen evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -103,9 +137,6 @@ jobs:
             test-results/**/safe-*.png
             test-results/safe-diagnostics.json
           if-no-files-found: ignore
-      - if: always()
-        run: docker compose down
-
   workflows:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -121,11 +152,12 @@ jobs:
   required:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [web, api, workflows]
+    needs: [web, api, e2e, workflows]
     if: always()
     env:
       WEB_RESULT: ${{ needs.web.result }}
       API_RESULT: ${{ needs.api.result }}
+      E2E_RESULT: ${{ needs.e2e.result }}
       WORKFLOWS_RESULT: ${{ needs.workflows.result }}
     steps:
-      - run: test "$WEB_RESULT" = success && test "$API_RESULT" = success && test "$WORKFLOWS_RESULT" = success
+      - run: test "$WEB_RESULT" = success && test "$API_RESULT" = success && test "$E2E_RESULT" = success && test "$WORKFLOWS_RESULT" = success
