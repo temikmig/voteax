@@ -51,7 +51,6 @@ jobs:
       - run: uv run --locked --project apps/api ruff format --check --config apps/api/pyproject.toml apps/api scripts
       - run: cd apps/api && uv run --locked mypy
       - run: cd apps/api && uv run --locked pytest
-      - run: make contract
       - run: cp .env.example .env
       - run: make db-up && make migrate && make test-db
       - name: Test poll transactions against PostgreSQL
@@ -61,6 +60,7 @@ jobs:
           docker compose exec -T db createdb -U voteax poll_integration_test
           make test-postgres
       - run: corepack enable && pnpm install --frozen-lockfile
+      - run: make contract
       - name: Check shared local origin
         run: |
           make dev > /tmp/voteax-dev.log 2>&1 &

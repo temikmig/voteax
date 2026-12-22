@@ -26,6 +26,7 @@ migrate:
 
 contract:
 	$(API) python apps/api/export_openapi.py --check
+	pnpm contract:types:check
 
 check: contract
 	$(WEB) check
@@ -49,7 +50,7 @@ test-db:
 
 test-postgres:
 	@test -n "$$VOTEAX_TEST_POSTGRES_URL" || { echo "Укажите VOTEAX_TEST_POSTGRES_URL для изолированной тестовой БД"; exit 1; }
-	cd apps/api && uv run --locked pytest tests/test_poll_postgres.py
+	cd apps/api && uv run --locked pytest tests/test_poll_postgres.py tests/test_poll_http.py
 
 build:
 	$(WEB) build

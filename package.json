@@ -8,9 +8,12 @@
   },
   "scripts": {
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "contract:types": "node scripts/generate-api-types.mjs",
+    "contract:types:check": "node scripts/generate-api-types.mjs --check"
   },
   "devDependencies": {
+    "openapi-typescript": "7.13.0",
     "prettier": "3.6.2"
   }
 }

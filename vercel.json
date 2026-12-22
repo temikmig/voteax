@@ -19,6 +19,7 @@
       }
     }
   },
+  "crons": [{ "path": "/api/v1/internal/cleanup", "schedule": "15 3 * * *" }],
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "api" } },
     { "source": "/(.*)", "destination": { "service": "web" } }

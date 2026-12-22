@@ -73,3 +73,14 @@ votes = Table(
     ),
     Index("ix_votes_poll_option", "poll_id", "option_id"),
 )
+
+
+rate_buckets = Table(
+    "http_rate_buckets",
+    metadata,
+    Column("scope", String(20), primary_key=True),
+    Column("subject", String(64), primary_key=True),
+    Column("window_at", DateTime(timezone=True), primary_key=True),
+    Column("hits", Integer, nullable=False),
+    Index("ix_http_rate_window_at", "window_at"),
+)
