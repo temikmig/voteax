@@ -17,7 +17,9 @@ interface AudiencePollProps {
   selection: string | null;
   acceptedId?: string | null;
   connection?: Connection;
+  lastUpdated?: string;
   busy?: boolean;
+  recovery?: "checking" | "retry";
   error?: string;
   onSelect: (optionId: string) => void;
   onSubmit: () => void;
@@ -28,7 +30,9 @@ export function AudiencePollView({
   selection,
   acceptedId,
   connection = "online",
+  lastUpdated,
   busy = false,
+  recovery,
   error,
   onSelect,
   onSubmit,
@@ -48,7 +52,11 @@ export function AudiencePollView({
         Из зала
       </Link>
       <header className={styles.intro}>
-        <PollStatus state={poll.state} connection={connection} />
+        <PollStatus
+          state={poll.state}
+          connection={connection}
+          lastUpdated={lastUpdated}
+        />
         <QuestionBlock question={poll.question} />
       </header>
 
@@ -58,6 +66,9 @@ export function AudiencePollView({
         </p>
       )}
 
+      {recovery === "checking" && (
+        <p role="status">Проверяем, дошёл ли голос…</p>
+      )}
       {error && (
         <p className={styles.error} role="alert">
           {error}
@@ -75,7 +86,7 @@ export function AudiencePollView({
             options={poll.options}
             value={selection}
             onChange={onSelect}
-            disabled={busy}
+            disabled={busy || Boolean(recovery)}
           />
           <div className={styles["vote-actions"]}>
             <button
@@ -83,7 +94,11 @@ export function AudiencePollView({
               className="button"
               disabled={!selection || busy}
             >
-              {busy ? "Отправляем…" : "Проголосовать"}
+              {recovery === "retry"
+                ? "Повторить отправку"
+                : busy
+                  ? "Отправляем…"
+                  : "Проголосовать"}
             </button>
           </div>
         </form>

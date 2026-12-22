@@ -1,5 +1,4 @@
 from collections.abc import Sequence
-from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from app.access import AccessUnavailable
 from app.polls.domain import PollConflict, PollNotFound, PollValidation
+from app.telemetry import request_id, trace
 
 
 class FieldIssue(BaseModel):
@@ -41,14 +41,14 @@ class Problem(Exception):
 
 
 def problem_response(problem: Problem) -> JSONResponse:
-    request_id = str(uuid4())
-    headers = {"Cache-Control": "private, no-store", "X-Request-ID": request_id}
+    identifier = request_id()
+    headers = {"Cache-Control": "private, no-store", "X-Request-ID": identifier}
     if problem.retry_after is not None:
         headers["Retry-After"] = str(problem.retry_after)
     body = ProblemBody(
         status=problem.status,
         code=problem.code,
-        request_id=request_id,
+        request_id=identifier,
         errors=problem.errors or None,
     )
     return JSONResponse(
@@ -113,4 +113,7 @@ def install_problem_handlers(app: FastAPI) -> None:
     @app.exception_handler(OperationalError)
     @app.exception_handler(DatabaseTimeout)
     async def unavailable(request: Request, error: Exception) -> JSONResponse:
+        current = trace.get()
+        if current is not None and isinstance(error, DatabaseTimeout):
+            current.db_failure = "pool_timeout"
         return problem_response(Problem(503, "service_unavailable"))

@@ -27,7 +27,8 @@ export function ProjectorPoll({ code }: { code: string }) {
     <ProjectorPollView
       poll={{ ...poll, results: poll.options }}
       publicUrl={publicVoteUrl(code)}
-      connection={results.isError ? "offline" : "online"}
+      connection={results.lastUpdated ? "offline" : "online"}
+      lastUpdated={results.lastUpdated}
     />
   );
 }
