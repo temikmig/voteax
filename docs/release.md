@@ -4,7 +4,7 @@
 
 ## Первый выпуск под контролем владельца
 
-Workflow выпуска подготовлен для окружения GitHub `production`. Пока оно не настроено с безопасной областью секретов, владелец выполняет первый выпуск через уже авторизованные CLI. Этот путь использует те же скрипты проверки, что workflow, и не переносит персональный токен Vercel или пароль мигратора в GitHub. Не запускайте локальную выкладку одновременно с workflow.
+Workflow выпуска подготовлен для окружения GitHub `production`. Пока оно не настроено с безопасной областью секретов, владелец выполняет первый выпуск через уже авторизованные CLI и браузер. Этот путь сверяет CI тем же скриптом, что и workflow, и не переносит персональный токен Vercel или пароль мигратора в GitHub. Не запускайте локальную выкладку одновременно с workflow.
 
 1. Владелец подтверждает первый выпуск для точного SHA. В новом проекте проверяет план, домен, готовность Production БД и точные области переменных. В `VOTEAX_DATABASE_URL` хранится только pooled TLS DSN ограниченной роли. Остальные секреты — `VOTEAX_SESSION_SECRET`, `VOTEAX_HOST_SECRET`, `VOTEAX_REF_SECRET` и `CRON_SECRET`. DSN мигратора передаётся только процессу миграции, из проверенного прямого подключения.
 2. Если база ещё не подготовлена, примените миграции из проверенного коммита, указав прямой DSN через защищённое окружение, а также ожидаемые несекретные `VOTEAX_RELEASE_DB_HOST` и `VOTEAX_RELEASE_DB_NAME`. Для уже мигрированной выделенной базы готовность подтвердит защищённый кандидат до переключения домена.
@@ -25,22 +25,25 @@ Workflow выпуска подготовлен для окружения GitHub 
    python3 scripts/release_verify.py production "$sha"
    archive="$(mktemp -d)"
    git archive "$sha" | tar -xf - -C "$archive"
-   staged="$(python3 scripts/release_cloud.py stage "$public" '' '' --source "$archive" --sha "$sha")"
-   printf '%s\n' "$staged"
+   python3 scripts/release_cloud.py previous "$public" '' ''
+   vercel deploy "$archive" --prod --skip-domain --yes --json \
+     --scope "$VERCEL_SCOPE" --project "$VERCEL_PROJECT_ID" \
+     --env "VOTEAX_REVISION=$sha"
    ```
 
-4. Скрипт проверки кандидата обращается к нему только по HTTPS и читает главную, статику, обе ручки здоровья и публичный API. При ошибке не назначайте домен. После успешной проверки и подтверждения владельца продвиньте тот же неизменяемый deployment.
+4. Сохраните точный HTTPS-адрес из результата команды в `staged`. На первом выпуске откройте его в браузере с обычным входом Vercel. Проверьте главную и загруженные скрипты Next.js, `/api/v1/health/live` и `/api/v1/health/ready` со статусом `ok` и точным SHA, а также JSON 404 у валидного кода несуществующего опроса. Не отправляйте команды или голоса в эту проверку. При ошибке не назначайте домен. После успешной проверки и подтверждения владельца продвиньте тот же неизменяемый deployment.
 
    ```sh
    python3 scripts/release_verify.py production "$sha"
-   python3 scripts/release_cloud.py publish "$public" '' '' --staged "$staged" --sha "$sha"
+   python3 scripts/release_cloud.py previous "$public" '' ''
+   vercel promote "$staged" --scope "$VERCEL_SCOPE"
    ```
 
-Если это первый выпуск, у домена ещё нет предыдущей рабочей выкладки. При ошибке до продвижения публичный домен оставляют неназначенным. При ошибке после назначения владелец проверяет состояние операции в Vercel и снимает публичный доступ к проекту до восстановления. Автоматический откат в пустом проекте невозможен.
+После назначения домена повторите проверку только на чтение без авторизации и сверьте ID deployment в Vercel. При первом выпуске у домена ещё нет предыдущей рабочей выкладки. При ошибке до продвижения публичный домен оставляют неназначенным. При ошибке после назначения владелец проверяет состояние операции в Vercel и снимает публичный доступ к проекту до восстановления. Автоматический откат в пустом проекте невозможен.
 
 ## Последующие выпуски
 
-`release.yml` запускает владелец с ветки `main`, повторяя полный SHA в поле подтверждения. Требуются прежний immutable hostname и его SHA. Повторный запуск в той же попытке запрещён. `production` получает переменные `VERCEL_SCOPE`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, `VERCEL_PUBLIC_HOST`, `VOTEAX_RELEASE_DB_HOST` и `VOTEAX_RELEASE_DB_NAME`, а также секреты `VERCEL_TOKEN` и `VOTEAX_MIGRATION_DATABASE_URL`. Секреты добавляет владелец только в настроенное доверенное окружение. [Доступность окружений и защиты GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+`release.yml` запускает владелец с ветки `main`, повторяя полный SHA в поле подтверждения. Требуются прежний immutable hostname и его SHA. Повторный запуск в той же попытке запрещён. `production` получает переменные `VERCEL_SCOPE`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, `VERCEL_PUBLIC_HOST`, `VOTEAX_RELEASE_DB_HOST` и `VOTEAX_RELEASE_DB_NAME`, а также секреты `VERCEL_TOKEN`, `VOTEAX_MIGRATION_DATABASE_URL` и `VERCEL_AUTOMATION_BYPASS_SECRET`. Секреты добавляет владелец только в настроенное доверенное окружение. Скрипт проверки не создаёт ключ автоматизации самостоятельно и не следует перенаправлениям. [Доступность окружений и защиты GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 
 API MVP ожидает точную ревизию Alembic. Поэтому текущий workflow отказывает до миграции, если уже есть предыдущая публичная версия и целевой head меняется. Для будущей схемы сначала выпустите обратно совместимый переход, проверьте его и следующую схему на копии данных, затем обновите этот gate по зафиксированному контракту. Миграция live БД никогда не откатывается автоматически.
 
@@ -50,4 +53,4 @@ API MVP ожидает точную ревизию Alembic. Поэтому те�
 
 Workflow `preview.yml` выключен, пока владелец не установит флаг `VOTEAX_PREVIEW_ENABLED=true`. Он принимает только принадлежащий репозиторию открытый PR с актуальным SHA и прошедшим CI. Владелец проверяет изменения и запускает первый ручной dispatch из main. У PR из форков работают только обычные проверки без секретов.
 
-Окружение `preview` получает `VERCEL_TOKEN` и `PREVIEW_NEON_API_KEY`, а также переменные `PREVIEW_VERCEL_PROJECT_ID`, `PREVIEW_VERCEL_SCOPE`, `PREVIEW_NEON_PROJECT_ID`, `PREVIEW_NEON_PARENT_BRANCH_ID`, `PREVIEW_NEON_DATABASE`, `PREVIEW_NEON_MIGRATION_ROLE` и `PREVIEW_NEON_RUNTIME_ROLE`. Нужны защищённый проект Vercel Services и выделенный пустой шаблон Neon с раздельными ролями. Branch TTL — 72 часа. Закрытие PR и ежедневная проверка очищают только ресурсы с ожидаемыми метками репозитория и PR. Перед включением пройдите проверку выпуска и очистки на тестовом проекте. [Ветки Neon через API](https://neon.com/docs/guides/branching-neon-api)
+Окружение `preview` получает `VERCEL_TOKEN`, `PREVIEW_NEON_API_KEY` и `PREVIEW_AUTOMATION_BYPASS_SECRET`, а также переменные `PREVIEW_VERCEL_PROJECT_ID`, `PREVIEW_VERCEL_SCOPE`, `PREVIEW_NEON_PROJECT_ID`, `PREVIEW_NEON_PARENT_BRANCH_ID`, `PREVIEW_NEON_DATABASE`, `PREVIEW_NEON_MIGRATION_ROLE` и `PREVIEW_NEON_RUNTIME_ROLE`. Нужны защищённый проект Vercel Services и выделенный пустой шаблон Neon с раздельными ролями. Branch TTL — 72 часа. Закрытие PR и ежедневная проверка очищают только ресурсы с ожидаемыми метками репозитория и PR. Перед включением пройдите проверку выпуска и очистки на тестовом проекте. [Ветки Neon через API](https://neon.com/docs/guides/branching-neon-api)

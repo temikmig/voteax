@@ -178,31 +178,22 @@ def staged_hostname(output: bytes) -> str:
     return host(value.removeprefix("https://"))
 
 
+def protection_headers() -> dict[str, str]:
+    secret = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET", "")
+    require(
+        bool(secret and not re.search(r"[\r\n]", secret)),
+        "Configure an explicitly authorized release automation credential",
+    )
+    return {"x-vercel-protection-bypass": secret}
+
+
 def smoke(domain: str, sha: str, *, protected: bool) -> None:
     domain = host(domain)
     require(bool(re.fullmatch(r"[0-9a-f]{40}", sha)), "Invalid expected revision")
+    headers = protection_headers() if protected else {}
 
     def get(path: str, status: int = 200) -> bytes:
-        if protected:
-            data = cli(
-                "curl",
-                path,
-                "--deployment",
-                "https://" + domain,
-                "--",
-                "--silent",
-                "--show-error",
-                "--max-time",
-                "20",
-                "--write-out",
-                "\n%{http_code}",
-            )
-            body, _, code = data.rstrip().rpartition(b"\n")
-            require(
-                code == str(status).encode(), "Protected smoke HTTP status mismatch"
-            )
-            return body
-        request = Request("https://" + domain + path)
+        request = Request("https://" + domain + path, headers=headers)
         try:
             with build_opener(NoRedirect()).open(request, timeout=20) as result:
                 require(result.status == status, "Public smoke HTTP status mismatch")
@@ -271,6 +262,7 @@ def publish(public: str, staged: str, sha: str, previous: str, old_sha: str) -> 
 
 def stage(public: str, source: str, sha: str, previous: str, old_sha: str) -> None:
     require(bool(re.fullmatch(r"[0-9a-f]{40}", sha)), "Invalid expected revision")
+    protection_headers()
     verify_previous(public, previous, old_sha)
     _, project = settings()
     output = cli(

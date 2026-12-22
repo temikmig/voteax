@@ -73,6 +73,7 @@ jobs:
       - name: Deploy and check isolated Preview
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREVIEW_AUTOMATION_BYPASS_SECRET: ${{ secrets.PREVIEW_AUTOMATION_BYPASS_SECRET }}
           PREVIEW_VERCEL_PROJECT_ID: ${{ vars.PREVIEW_VERCEL_PROJECT_ID }}
           PREVIEW_VERCEL_SCOPE: ${{ vars.PREVIEW_VERCEL_SCOPE }}
           PREVIEW_NEON_API_KEY: ${{ secrets.PREVIEW_NEON_API_KEY }}

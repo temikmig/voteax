@@ -16,6 +16,8 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
+from release_cloud import staged_hostname
+
 LEASE_HOURS = 72
 LEASE = re.compile(r"voteax-r([1-9][0-9]*)-pr([1-9][0-9]*)-[1-9][0-9]*-[1-9][0-9]*")
 POLL_CODE = re.compile(r"[A-Z0-9]{10}")
@@ -278,7 +280,7 @@ def call(
     return result.stdout
 
 
-def smoke(cli: list[str], origin: str, revision: str, directory: Path) -> None:
+def smoke(origin: str, revision: str, protection_secret: str) -> None:
     def request(
         path: str,
         status: int,
@@ -286,52 +288,39 @@ def smoke(cli: list[str], origin: str, revision: str, directory: Path) -> None:
         cookie: str = "",
         key: str = "",
     ) -> tuple[Any, SimpleCookie[str]]:
-        headers = ["Cache-Control: no-cache"]
-        args = [
-            cli[0],
-            "curl",
-            path,
-            "--deployment",
-            origin,
-            *cli[1:],
-            "--",
-            "--silent",
-            "--max-time",
-            "25",
-            "--dump-header",
-            "-",
-            "--header",
-            "@-",
-        ]
+        headers = {
+            "Cache-Control": "no-cache",
+            "x-vercel-protection-bypass": protection_secret,
+        }
         if payload is not None:
-            headers.extend(
-                [
-                    f"Origin: {origin}",
-                    "Content-Type: application/json",
-                    "X-Poll-Client: voteax-web",
-                ]
+            headers.update(
+                {
+                    "Origin": origin,
+                    "Content-Type": "application/json",
+                    "X-Poll-Client": "voteax-web",
+                }
             )
-            args.extend(["--request", "POST", "--data", json.dumps(payload)])
         if cookie:
-            headers.append(f"Cookie: {cookie}")
+            headers["Cookie"] = cookie
         if key:
-            headers.append(f"Idempotency-Key: {key}")
-        raw = call(args, directory, content=("\n".join(headers) + "\n").encode())
-        while raw.startswith(b"HTTP/"):
-            head, sep, body = raw.partition(b"\r\n\r\n")
-            if not sep or not body.startswith(b"HTTP/"):
-                break
-            raw = body
-        else:
-            raise RuntimeError("missing Preview HTTP response")
-        got = int(head.split(b"\r\n", 1)[0].split()[1])
-        if got != status:
-            raise RuntimeError(f"Preview lifecycle expected HTTP {status}, got {got}")
+            headers["Idempotency-Key"] = key
+        outgoing = Request(
+            origin + path,
+            headers=headers,
+            data=json.dumps(payload).encode() if payload is not None else None,
+        )
         cookies: SimpleCookie[str] = SimpleCookie()
-        for line in head.decode("latin1").splitlines()[1:]:
-            name, _, value = line.partition(":")
-            if name.lower() == "set-cookie":
-                cookies.load(value.strip())
+        try:
+            with build_opener(NoRedirect()).open(outgoing, timeout=25) as response:
+                if response.status != status:
+                    raise RuntimeError(
+                        f"Preview expected HTTP {status}, got {response.status}"
+                    )
+                body = response.read()
+                for value in response.headers.get_all("Set-Cookie", []):
+                    cookies.load(value)
+        except HTTPError as error:
+            raise RuntimeError(f"Preview lifecycle got HTTP {error.code}") from None
         return (json.loads(body) if body else None, cookies)
 
     def signed_cookie(cookies: SimpleCookie[str], name: str) -> str:
@@ -380,6 +369,7 @@ def deploy(pr: str, revision: str) -> None:
     if not SHA.fullmatch(revision):
         raise ValueError("invalid Preview revision")
     project, scope = vercel_project()
+    protection_secret = env("PREVIEW_AUTOMATION_BYPASS_SECRET")
     repo = env("GITHUB_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
     require_protected_project(project, scope)
     repo_id = env("GITHUB_REPOSITORY_ID", r"[1-9][0-9]*")
@@ -410,6 +400,7 @@ def deploy(pr: str, revision: str) -> None:
         "--environment",
         "preview",
         "--yes",
+        "--json",
         *cli[1:],
         "--meta",
         f"voteaxRepo={repo}",
@@ -420,7 +411,7 @@ def deploy(pr: str, revision: str) -> None:
     ]
     for key, value in settings.items():
         args.extend(["--env", f"{key}={value}"])
-    origin = call(args, candidate, timeout=720).decode().strip()
+    origin = "https://" + staged_hostname(call(args, candidate, timeout=720))
     parsed = urlsplit(origin)
     if (
         parsed.scheme != "https"
@@ -442,7 +433,7 @@ def deploy(pr: str, revision: str) -> None:
         for entry in deployed
     ):
         raise RuntimeError("Vercel did not confirm the expected Preview deployment")
-    smoke(cli, origin, revision, candidate)
+    smoke(origin, revision, protection_secret)
     with Path(env("GITHUB_STEP_SUMMARY")).open("a") as summary:
         summary.write(
             f"\n- SHA `{revision}`\n- Preview {origin}\n"
