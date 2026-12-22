@@ -13,7 +13,11 @@
     "contract:types:check": "node scripts/generate-api-types.mjs --check"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.1",
+    "@playwright/test": "1.58.2",
+    "jsqr": "1.4.0",
     "openapi-typescript": "7.13.0",
+    "pngjs": "7.0.0",
     "prettier": "3.6.2"
   }
 }

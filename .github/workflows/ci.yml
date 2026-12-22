@@ -80,6 +80,25 @@ jobs:
           jq -e --arg sha "$VOTEAX_REVISION" '. == {status: "ok", revision: $sha}' /tmp/voteax-ready.json
           curl -fsS --max-time 15 "$origin/" > /tmp/voteax-page.html
           grep -q 'Из зала' /tmp/voteax-page.html
+      - name: Install Chromium and WebKit
+        run: |
+          pnpm exec playwright install --with-deps chromium --only-shell
+          pnpm exec playwright install --with-deps webkit
+      - name: Accept the built app in Chromium and WebKit
+        env:
+          VOTEAX_E2E_DB_URL: postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/voteax_e2e
+        run: |
+          docker compose exec -T db createdb -U voteax voteax_e2e
+          make e2e
+      - name: Archive public screen evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-browser-screens
+          path: |
+            test-results/**/safe-*.png
+            test-results/safe-diagnostics.json
+          if-no-files-found: ignore
       - if: always()
         run: docker compose down
 
