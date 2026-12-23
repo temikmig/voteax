@@ -59,7 +59,7 @@ make dev
 | Команда                      | Что проверяет                                                       |
 | ---------------------------- | ------------------------------------------------------------------- |
 | `make check`                 | Типы и линтеры приложений, форматирование, OpenAPI и GitHub Actions |
-| `make test`                  | Тесты фронтенда и API                                               |
+| `make test`                  | Vitest, Testing Library, тесты веб-логики и pytest                  |
 | `make build`                 | Сборку Next.js и импорт приложения FastAPI                          |
 | `make db-up migrate test-db` | Готовность PostgreSQL после применения миграций                     |
 | `make test-postgres`         | Миграции и конкурентные транзакции опроса на PostgreSQL             |
@@ -74,6 +74,8 @@ VOTEAX_TEST_POSTGRES_URL=postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/
 ```
 
 [Проверка Vercel Preview](docs/preview.md)
+
+CI устанавливает пакеты из lock-файлов. Если `pnpm audit` или `uv audit --locked --project apps/api` обнаружит известную уязвимость, итоговое задание `required` отклонит ревизию для выкладки. Кэш пакетов привязан к lock-файлам. Dependabot еженедельно предлагает обновления pnpm, uv и GitHub Actions. [Конфигурация Dependabot](.github/dependabot.yml)
 
 ### Браузерная приёмка
 
@@ -92,3 +94,5 @@ VOTEAX_E2E_DB_URL=postgresql+psycopg://voteax:voteax_dev@127.0.0.1:55432/voteax_
 браузера. Тестовые сервисы автоматически останавливаются. Снимки проверенных
 экранов остаются в `test-results/`. Запись браузерных трасс и видео отключена,
 чтобы ссылки ведущего не попадали в артефакты CI.
+
+Playwright сравнивает четыре эталонных снимка на фиксированных данных в Chromium под Linux amd64. Чтобы повторить сравнение, используйте образ из [задания `e2e`](.github/workflows/ci.yml) и `PLAYWRIGHT_ARGS='tests/e2e/visual.spec.ts --project chromium'`. При намеренном изменении интерфейса сначала просмотрите снимки фактического результата и различия, затем повторите сравнение с `--update-snapshots=all` в том же образе. Обычный прогон сохраняет эталоны как есть.

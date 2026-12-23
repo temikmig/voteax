@@ -25,7 +25,16 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: corepack enable
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: printf 'path=%s\n' "$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
+      - name: Check JavaScript dependency advisories
+        run: pnpm audit
       - run: pnpm format:check
       - run: pnpm --filter @voteax/web run check
       - run: pnpm --filter @voteax/web run test
@@ -48,7 +57,16 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: pipx install "uv==$(cat .uv-version)"
+      - name: Locate the uv cache
+        id: uv-cache
+        run: printf 'path=%s\n' "$(uv cache dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.uv-cache.outputs.path }}
+          key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.uv-version', 'apps/api/.python-version', 'apps/api/uv.lock') }}
       - run: uv sync --locked --project apps/api
+      - name: Check Python dependency advisories
+        run: uv audit --locked --project apps/api --python-platform x86_64-unknown-linux-gnu
       - run: uv run --locked --project apps/api ruff check --config apps/api/pyproject.toml apps/api scripts
       - run: uv run --locked --project apps/api ruff format --check --config apps/api/pyproject.toml apps/api scripts
       - run: cd apps/api && uv run --locked mypy
@@ -64,7 +82,15 @@ jobs:
         run: |
           docker compose exec -T db createdb -U voteax poll_integration_test
           make test-postgres
-      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: corepack enable
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: printf 'path=%s\n' "$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
       - run: make contract
       - name: Check shared local origin
         run: |
@@ -119,8 +145,23 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: python3 -m pip install "uv==$(cat .uv-version)"
+      - name: Locate the uv cache
+        id: uv-cache
+        run: printf 'path=%s\n' "$(uv cache dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.uv-cache.outputs.path }}
+          key: uv-noble-${{ runner.arch }}-${{ hashFiles('.uv-version', 'apps/api/.python-version', 'apps/api/uv.lock') }}
       - run: uv sync --locked --project apps/api
-      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: corepack enable
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: printf 'path=%s\n' "$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-noble-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
       - name: Accept the built app in Chromium and WebKit
         env:
           VOTEAX_E2E_DB_URL: postgresql+psycopg://voteax:voteax_dev@e2e-postgres:5432/voteax_e2e
