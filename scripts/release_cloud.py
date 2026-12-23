@@ -11,6 +11,7 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from uuid import uuid4
 
 from release_verify import require
 
@@ -167,15 +168,32 @@ def cli(*args: str) -> bytes:
     return vercel(*args).stdout
 
 
-def staged_hostname(output: bytes) -> str:
-    value = output.decode().strip()
-    if value.startswith("{"):
-        result = json.loads(value)
-        candidate = result.get("deployment")
-        require(isinstance(candidate, dict), "Missing staged deployment metadata")
-        value = candidate.get("url", "")
-        require(isinstance(value, str), "Missing staged deployment URL")
-    return host(value.removeprefix("https://"))
+def staged_hostname(project: str, marker: str, sha: str) -> str:
+    expected = {"voteaxRelease": marker, "gitCommitSha": sha}
+    params = {
+        "projectId": project,
+        "state": "READY",
+        "target": "production",
+        **{f"meta-{key}": value for key, value in expected.items()},
+    }
+    records = metadata("/v7/deployments?" + urlencode(params))
+    assert records is not None
+    matches = [
+        item.get("url")
+        for item in records["deployments"]
+        if item.get("projectId") == project
+        and item.get("target") == "production"
+        and all(
+            (item.get("meta") or {}).get(key) == value
+            for key, value in expected.items()
+        )
+    ]
+    require(
+        len(matches) == 1, "Expected one Vercel deployment for this release attempt"
+    )
+    staged = matches[0]
+    require(isinstance(staged, str), "Vercel did not return the staged hostname")
+    return host(staged)
 
 
 def protection_headers() -> dict[str, str]:
@@ -265,19 +283,23 @@ def stage(public: str, source: str, sha: str, previous: str, old_sha: str) -> No
     protection_headers()
     verify_previous(public, previous, old_sha)
     _, project = settings()
-    output = cli(
+    marker = uuid4().hex
+    cli(
         "deploy",
         source,
         "--prod",
         "--skip-domain",
         "--yes",
-        "--json",
         "--project",
         project,
         "--env",
         f"VOTEAX_REVISION={sha}",
+        "--meta",
+        f"voteaxRelease={marker}",
+        "--meta",
+        f"gitCommitSha={sha}",
     )
-    staged = staged_hostname(output)
+    staged = staged_hostname(project, marker, sha)
     candidate = deployment(staged)
     require(
         alias(public) != candidate["id"],

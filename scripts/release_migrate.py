@@ -1,4 +1,4 @@
-"""Apply the release migration with a fail-closed live rollback check."""
+"""Verify live schema compatibility or initialize a first-release database."""
 
 import os
 from pathlib import Path
@@ -39,19 +39,21 @@ def main() -> None:
                 else []
             )
         # The current MVP binary's readiness requires its exact head.
-        if os.environ.get("PREVIOUS_URL") and current != [head]:
-            raise ValueError(
-                "Changing the live head cannot preserve this rollback contract"
-            )
-        command.upgrade(config, "head")
-        with engine.connect() as connection:
-            versions = (
-                connection.execute(text("SELECT version_num FROM alembic_version"))
-                .scalars()
-                .all()
-            )
-        if versions != [head]:
-            raise ValueError("Unexpected applied migration revision")
+        if os.environ.get("PREVIOUS_URL"):
+            if current != [head]:
+                raise ValueError(
+                    "Changing the live head cannot preserve this rollback contract"
+                )
+        else:
+            command.upgrade(config, "head")
+            with engine.connect() as connection:
+                versions = (
+                    connection.execute(text("SELECT version_num FROM alembic_version"))
+                    .scalars()
+                    .all()
+                )
+            if versions != [head]:
+                raise ValueError("Unexpected applied migration revision")
     finally:
         engine.dispose()
     print(f"Verified Alembic revision {head}")
