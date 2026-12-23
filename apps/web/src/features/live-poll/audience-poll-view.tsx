@@ -9,6 +9,8 @@ import {
   QuestionBlock,
   ResultsChart,
 } from "@/entities/poll";
+import { BrandMark } from "@/shared/BrandMark";
+import { ThemePicker } from "@/shared/theme/ThemePicker";
 import type { Connection, PollResultsViewData } from "./view-data";
 import styles from "./live-poll.module.css";
 
@@ -48,9 +50,12 @@ export function AudiencePollView({
 
   return (
     <main className={styles.audience}>
-      <Link className="wordmark" href="/">
-        Из зала
-      </Link>
+      <div className="theme-header">
+        <Link className="wordmark" href="/">
+          <BrandMark />
+        </Link>
+        <ThemePicker />
+      </div>
       <header className={styles.intro}>
         <PollStatus
           state={poll.state}

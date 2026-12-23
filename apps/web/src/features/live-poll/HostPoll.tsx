@@ -12,6 +12,8 @@ import {
   read,
 } from "@/shared/api/client";
 import { saveDraft } from "@/entities/poll";
+import { BrandMark } from "@/shared/BrandMark";
+import { ThemePicker } from "@/shared/theme/ThemePicker";
 import { HostPollView } from "./host-poll-view";
 import { UnavailablePoll } from "./unavailable-poll";
 import { publicResultKey, usePublicResults } from "./public-results";
@@ -113,9 +115,12 @@ export function HostPoll({ code }: { code: string }) {
     if (status === 404) return <UnavailablePoll mode="host" />;
     return (
       <main className={styles.host}>
-        <Link className="wordmark" href="/">
-          Из зала
-        </Link>
+        <div className="theme-header">
+          <Link className="wordmark" href="/">
+            <BrandMark />
+          </Link>
+          <ThemePicker />
+        </div>
         <h1>Управление опросом</h1>
         <p role="alert">
           {status === 403

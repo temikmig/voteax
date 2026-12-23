@@ -5,6 +5,7 @@ import {
   QuestionBlock,
   ResultsChart,
 } from "@/entities/poll";
+import { BrandMark } from "@/shared/BrandMark";
 import {
   totalVotes,
   type Connection,
@@ -34,7 +35,9 @@ export function ProjectorPollView({
     >
       <header className={styles["projector-header"]}>
         <div className={styles["projector-meta"]}>
-          <span className="wordmark">Из зала</span>
+          <span className="wordmark">
+            <BrandMark />
+          </span>
           <PollStatus
             state={poll.state}
             connection={connection}

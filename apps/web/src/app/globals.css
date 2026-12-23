@@ -61,6 +61,7 @@ a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+  gap: 0.5rem;
   color: var(--ink);
   font-weight: 750;
   text-decoration: none;
@@ -113,4 +114,65 @@ a {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Explicit settings override the system color scheme. */
+:root[data-theme="dark"] {
+  --paper: #1d1b19;
+  --surface: #282421;
+  --ink: #fbf7ee;
+  --muted: #d3c7b9;
+  --line: #9c8e80;
+  --accent: #ff9a86;
+  --accent-text: #231411;
+  --focus: #ffd27b;
+  --track: #4a423b;
+  --bar: var(--accent);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #1d1b19;
+    --surface: #282421;
+    --ink: #fbf7ee;
+    --muted: #d3c7b9;
+    --line: #9c8e80;
+    --accent: #ff9a86;
+    --accent-text: #231411;
+    --focus: #ffd27b;
+    --track: #4a423b;
+    --bar: var(--accent);
+
+    color-scheme: dark;
+  }
+}
+
+.theme-header,
+.theme-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.theme-header {
+  justify-content: space-between;
+}
+
+.theme-picker {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.theme-picker select {
+  min-height: 44px;
+  padding-inline: 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
 }
