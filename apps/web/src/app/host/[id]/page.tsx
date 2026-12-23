@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { HostPoll } from "@/features/live-poll";
+import { APP_TITLE } from "@/shared/app-title";
 
 export const metadata: Metadata = {
-  title: "Опрос — Из зала",
+  title: APP_TITLE,
   description: "Опрос для участников встречи.",
   robots: { index: false, follow: false },
 };

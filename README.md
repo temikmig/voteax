@@ -1,4 +1,4 @@
-# Из зала
+# Опросник VoteAX
 
 [Открыть демо](https://voteax-live.vercel.app)
 
