@@ -32,7 +32,7 @@
     "eslint-config-prettier": "^10",
     "jsdom": "27.4.0",
     "stylelint": "^16",
-    "stylelint-config-standard": "^39",
+    "stylelint-config-standard": "^41",
     "stylelint-order": "^7",
     "typescript": "~5.9.3",
     "vitest": "4.1.12"
