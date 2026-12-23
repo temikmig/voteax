@@ -35,6 +35,6 @@
     "stylelint-config-standard": "^39",
     "stylelint-order": "^7",
     "typescript": "~5.9.3",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   }
 }
