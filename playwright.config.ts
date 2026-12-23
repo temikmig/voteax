@@ -7,6 +7,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 15_000 },
   workers: 1,
+  updateSnapshots: "none",
   reporter: process.env.CI ? "./scripts/e2e-reporter.ts" : "line",
   use: {
     baseURL: "http://127.0.0.1:13108",

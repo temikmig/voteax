@@ -50,23 +50,24 @@ def postgres_engine() -> Iterator[Engine]:
                 "VOTEAX_MIGRATION_DATABASE_URL",
                 scoped_url.render_as_string(hide_password=False),
             )
-            command.upgrade(config, "0001_baseline")
-            with engine.begin() as connection:
-                connection.execute(text("CREATE TABLE fixture_sentinel (value int)"))
-                connection.execute(text("INSERT INTO fixture_sentinel VALUES (42)"))
+            command.upgrade(config, "0002_polls")
+            prior_service = PollService(engine)
+            prior = create_open(prior_service, "previous-revision")
+            prior_option = prior.options[1]
+            prior_service.cast_vote(prior.poll.code, "previous-voter", prior_option.id)
+            previous_total = prior_service.close_poll(prior.poll.code)
             command.upgrade(config, "head")
+        current_service = PollService(engine)
+        assert current_service.get_results(prior.poll.code) == previous_total
+        preserved_vote = current_service.get_vote(prior.poll.code, "previous-voter")
+        assert preserved_vote is not None
+        assert preserved_vote.option_id == prior_option.id
         with engine.begin() as connection:
             revision = connection.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalar_one()
             assert revision == "0003_http_rate_buckets"
-            assert (
-                connection.execute(
-                    text("SELECT value FROM fixture_sentinel")
-                ).scalar_one()
-                == 42
-            )
-            connection.execute(text("DROP TABLE fixture_sentinel"))
+            connection.execute(polls.delete().where(polls.c.id == prior.poll.id))
             assert (
                 compare_metadata(MigrationContext.configure(connection), metadata) == []
             )
