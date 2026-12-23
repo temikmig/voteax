@@ -12,11 +12,11 @@ from pathlib import Path
 from secrets import token_urlsafe
 from typing import Any
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-from release_cloud import staged_hostname
+from release_cloud import host
 
 LEASE_HOURS = 72
 LEASE = re.compile(r"voteax-r([1-9][0-9]*)-pr([1-9][0-9]*)-[1-9][0-9]*-[1-9][0-9]*")
@@ -275,6 +275,37 @@ def call(
     return result.stdout
 
 
+def preview_origin(
+    project: str, scope: str, repo: str, lease: str, revision: str
+) -> str:
+    metadata = {"voteaxRepo": repo, "voteaxLease": lease, "gitCommitSha": revision}
+    params = {
+        "projectId": project,
+        "slug": scope,
+        "state": "READY",
+        **{f"meta-{name}": value for name, value in metadata.items()},
+    }
+    deployments = api("vercel", "/v7/deployments?" + urlencode(params))["deployments"]
+    matches = [
+        entry.get("url")
+        for entry in deployments
+        if entry.get("projectId") == project
+        and entry.get("target") in (None, "preview")
+        and all(
+            (entry.get("meta") or {}).get(name) == value
+            for name, value in metadata.items()
+        )
+    ]
+    if len(matches) != 1 or not isinstance(matches[0], str):
+        raise RuntimeError(
+            "Vercel did not confirm exactly one matching Preview deployment"
+        )
+    try:
+        return "https://" + host(matches[0])
+    except ValueError:
+        raise RuntimeError("unexpected Preview deployment hostname") from None
+
+
 def smoke(origin: str, revision: str, protection_secret: str) -> None:
     from release_cloud import Scripts
 
@@ -429,7 +460,6 @@ def deploy(pr: str, revision: str) -> None:
         "--environment",
         "preview",
         "--yes",
-        "--json",
         *cli[1:],
         "--meta",
         f"voteaxRepo={repo}",
@@ -440,28 +470,9 @@ def deploy(pr: str, revision: str) -> None:
     ]
     for key, value in settings.items():
         args.extend(["--env", f"{key}={value}"])
-    origin = "https://" + staged_hostname(call(args, candidate, timeout=720))
-    parsed = urlsplit(origin)
-    if (
-        parsed.scheme != "https"
-        or not re.fullmatch(r"[a-z0-9-]+\.vercel\.app", parsed.netloc)
-        or parsed.path
-        or parsed.query
-        or parsed.fragment
-    ):
-        raise RuntimeError("unexpected Preview deployment URL")
-    params = {"projectId": project, "slug": scope, "sha": revision, "state": "READY"}
-    deployed = api("vercel", "/v6/deployments?" + urlencode(params))["deployments"]
-    if not any(
-        entry.get("url") == parsed.netloc
-        and entry.get("projectId") == project
-        and entry.get("target") in (None, "preview")
-        and (meta := entry.get("meta") or {}).get("voteaxRepo") == repo
-        and meta.get("voteaxLease") == lease
-        and meta.get("gitCommitSha") == revision
-        for entry in deployed
-    ):
-        raise RuntimeError("Vercel did not confirm the expected Preview deployment")
+    call(args, candidate, timeout=720)
+    origin = preview_origin(project, scope, repo, lease, revision)
+    print(f"Vercel confirmed the exact protected candidate at {origin}.", flush=True)
     smoke(origin, revision, protection_secret)
     with Path(env("GITHUB_STEP_SUMMARY")).open("a") as summary:
         summary.write(

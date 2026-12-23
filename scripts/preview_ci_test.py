@@ -1,10 +1,42 @@
-"""Provider-free regression tests for Preview cleanup scope."""
+"""Provider-free regression tests for Preview deployment and cleanup scope."""
 
 import os
 import unittest
 from unittest.mock import patch
 
-from preview_ci import cleanup, lease_matches
+from preview_ci import cleanup, lease_matches, preview_origin
+
+
+class PreviewOriginTest(unittest.TestCase):
+    def test_selects_one_exact_preview_from_provider_metadata(self) -> None:
+        commit = "1" * 40
+        lease = "voteax-r42-pr5-77-1"
+        selected = {
+            "projectId": "prj_123",
+            "target": "preview",
+            "url": "expected.vercel.app",
+            "meta": {
+                "voteaxRepo": "owner/voteax",
+                "voteaxLease": lease,
+                "gitCommitSha": commit,
+            },
+        }
+        other = {**selected, "projectId": "prj_other", "url": "other.vercel.app"}
+        production = {**selected, "target": "production"}
+        with patch(
+            "preview_ci.api",
+            return_value={"deployments": [other, production, selected]},
+        ) as request:
+            result = preview_origin(
+                "prj_123", "preview-team", "owner/voteax", lease, commit
+            )
+        self.assertEqual(result, "https://expected.vercel.app")
+        self.assertIn("meta-voteaxLease=" + lease, request.call_args.args[1])
+        with (
+            patch("preview_ci.api", return_value={"deployments": [selected, selected]}),
+            self.assertRaisesRegex(RuntimeError, "exactly one"),
+        ):
+            preview_origin("prj_123", "preview-team", "owner/voteax", lease, commit)
 
 
 class CleanupTest(unittest.TestCase):
