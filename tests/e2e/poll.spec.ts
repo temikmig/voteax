@@ -108,6 +108,8 @@ test("lifecycle survives isolated viewers, lost vote response, reload, duplicate
   await first.goto(`${origin}/v/${poll.code}`);
   await second.goto(`${origin}/v/${poll.code}`);
   await host.getByRole("button", { name: "Начать голосование" }).click();
+  // The UI intentionally pauses live polling on pages that are not visible.
+  await first.bringToFront();
   await first.getByRole("radio", { name: "Первый вариант" }).check();
   let committedBeforeLoss = false;
   await first.route(`**/api/v1/polls/${poll.code}/votes`, async (route) => {
@@ -124,15 +126,18 @@ test("lifecycle survives isolated viewers, lost vote response, reload, duplicate
   const duplicate = await firstContext.newPage();
   await duplicate.goto(`${origin}/v/${poll.code}`);
   await duplicate.getByText("Ваш голос за «Первый вариант» учтён.").waitFor();
+  await second.bringToFront();
   await second.getByRole("radio", { name: "Второй вариант" }).check();
   await second.getByRole("button", { name: "Проголосовать" }).click();
   await second.getByText("Ваш голос за «Второй вариант» учтён.").waitFor();
+  await projector.bringToFront();
   await projector.getByText("2 голоса", { exact: true }).waitFor();
   await host.getByRole("button", { name: "Завершить голосование" }).click();
   await host
     .getByRole("dialog")
     .getByRole("button", { name: "Завершить", exact: true })
     .click();
+  await projector.bringToFront();
   await projector.getByText("Голосование завершено").waitFor();
   const late = await (await browser.newContext()).newPage();
   await late.goto(`${origin}/v/${poll.code}`);
