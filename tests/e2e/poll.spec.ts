@@ -214,7 +214,9 @@ test("six long options reflow at required sizes and remain keyboard operable", a
   const voter = await context.newPage();
   const expectHealthy = checkHydration(voter);
   await voter.goto(`${origin}/v/${code}`);
-  const radios = voter.getByRole("radio");
+  const radios = voter
+    .getByRole("group", { name: "Варианты ответа" })
+    .getByRole("radio");
   await expect(radios).toHaveCount(6);
   await expect(radios.first()).toBeEnabled();
   await radios.first().focus();
@@ -286,9 +288,21 @@ test("main flows pass axe WCAG checks and rendered projector QR decodes to the p
     projector.getByText(longOptions[5], { exact: true }),
   ).toBeVisible();
   await noOverflow(projector);
-  const png = PNG.sync.read(await qr.screenshot());
-  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
-  expect(decoded?.data).toBe(`${origin}/v/${poll.code}`);
+  const frame = qr.locator("..");
+  for (const viewport of [
+    { width: 320, height: 800 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await projector.setViewportSize(viewport);
+    await noOverflow(projector);
+    const png = PNG.sync.read(await frame.screenshot());
+    const decoded = jsQR(
+      new Uint8ClampedArray(png.data),
+      png.width,
+      png.height,
+    );
+    expect(decoded?.data).toBe(`${origin}/v/${poll.code}`);
+  }
   await projector.screenshot({
     path: test.info().outputPath("safe-projector.png"),
     fullPage: true,
