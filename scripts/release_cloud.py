@@ -8,12 +8,20 @@ import subprocess
 import time
 from html.parser import HTMLParser
 from typing import Any
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 from release_verify import require
+
+
+class AliasChangeRejected(Exception):
+    """Safe diagnostic containing only the operation and its HTTP status."""
+
+    def __init__(self, action: str, status: int) -> None:
+        super().__init__(f"Vercel {action} API returned HTTP {status}")
+        self.status = status
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -96,6 +104,14 @@ def deployment(identifier: str) -> dict[str, Any]:
     return data
 
 
+def deployment_id(value: Any) -> str:
+    require(
+        isinstance(value, str) and bool(re.fullmatch(r"dpl_[A-Za-z0-9]+", value)),
+        "Invalid Vercel deployment ID",
+    )
+    return str(value)
+
+
 def alias(public: str) -> str | None:
     _, project = settings()
     data = metadata(f"/v4/aliases/{host(public)}?", missing_ok=True)
@@ -105,12 +121,7 @@ def alias(public: str) -> str | None:
         data.get("projectId") == project and not data.get("redirect"),
         "Production alias belongs to another configuration",
     )
-    value = data.get("deploymentId")
-    require(
-        isinstance(value, str) and bool(re.fullmatch(r"dpl_[A-Za-z0-9]+", value)),
-        "Invalid alias metadata",
-    )
-    return str(value)
+    return deployment_id(data.get("deploymentId"))
 
 
 def project_state() -> str | None:
@@ -138,6 +149,60 @@ def wait_alias_job() -> None:
             return
         time.sleep(5)
     raise ValueError("Alias change still active; owner verification required")
+
+
+def change_alias(action: str, target: str) -> None:
+    team, project = settings()
+    target = deployment_id(target)
+    version, accepted = {"promote": ("v10", {201, 202}), "rollback": ("v1", {201})}[
+        action
+    ]
+    token = os.environ.get("VERCEL_TOKEN")
+    require(bool(token), "Vercel alias changes require the configured production token")
+    query = urlencode({"teamId": team})
+    req = Request(
+        f"https://api.vercel.com/{version}/projects/{project}/{action}/{target}?{query}",
+        headers={"Authorization": f"Bearer {token}"},
+        method="POST",
+    )
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=15) as result:
+            status = result.status
+    except HTTPError as exc:
+        status = exc.code
+        exc.close()
+    if status not in accepted:
+        raise AliasChangeRejected(action, status)
+
+
+def wait_alias_transition(public: str, target: str) -> None:
+    for _ in range(36):
+        if (
+            project_state() not in {"pending", "in-progress"}
+            and alias(public) == target
+        ):
+            return
+        time.sleep(5)
+    raise ValueError("Production alias did not settle on the expected deployment")
+
+
+def apply_alias_change(action: str, public: str, target: str) -> None:
+    try:
+        change_alias(action, target)
+    except AliasChangeRejected as exc:
+        # A conflicting or failed provider request can outlive its HTTP response.
+        print(exc, flush=True)
+        if exc.status < 500:
+            wait_alias_job()
+            if alias(public) != target:
+                raise
+    except (ConnectionError, TimeoutError, URLError):
+        # A client timeout cannot cancel an accepted Vercel operation.
+        print(
+            "Alias API response lost; owner must confirm if verification fails",
+            flush=True,
+        )
+    wait_alias_transition(public, target)
 
 
 def vercel(*args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
@@ -238,37 +303,31 @@ def smoke(domain: str, sha: str, *, protected: bool) -> None:
     require(missing.get("code") == "poll_not_found", "Unexpected public API response")
 
 
-def verify_previous(public: str, previous: str, sha: str) -> None:
+def verify_previous(public: str, previous: str, sha: str) -> str | None:
     wait_alias_job()
     current_id = alias(public)
     if not previous:
         require(current_id is None and not sha, "First release requires no live alias")
-        return
-    old = deployment(host(previous))
-    require(current_id == old["id"], "Production alias has moved")
+        return None
+    old = deployment_id(deployment(host(previous)).get("id"))
+    require(current_id == old, "Production alias has moved")
     smoke(previous, sha, protected=True)
+    return old
 
 
 def publish(public: str, staged: str, sha: str, previous: str, old_sha: str) -> None:
-    verify_previous(public, previous, old_sha)
-    candidate = deployment(host(staged))
+    old_id = verify_previous(public, previous, old_sha)
+    candidate_id = deployment_id(deployment(host(staged)).get("id"))
     smoke(staged, sha, protected=True)
-    try:
-        cli("promote", f"https://{staged}", "--yes", "--timeout", "3m")
-    except Exception:
-        # A provider timeout does not cancel its alias operation.
-        print("Promotion command failed; owner must confirm final outcome in Vercel")
-        wait_alias_job()
-        if alias(public) != candidate["id"]:
-            raise
     wait_alias_job()
-    require(alias(public) == candidate["id"], "Production alias did not switch")
+    require(alias(public) == old_id, "Production alias has moved")
+    apply_alias_change("promote", public, candidate_id)
     try:
         smoke(public, sha, protected=False)
     except Exception:
         wait_alias_job()
-        if alias(public) == candidate["id"] and previous:
-            cli("rollback", f"https://{previous}", "--yes", "--timeout", "3m")
+        if alias(public) == candidate_id and old_id:
+            apply_alias_change("rollback", public, old_id)
             verify_previous(public, previous, old_sha)
             smoke(public, old_sha, protected=False)
             print("Previous deployment restored and verified")

@@ -89,7 +89,9 @@ test("six long options on the smallest voter screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await publicFixture(page, "open");
   await page.goto(`/v/${code}`);
-  const radios = page.getByRole("radio");
+  const radios = page
+    .getByRole("group", { name: "Варианты ответа" })
+    .getByRole("radio");
   await expect(radios).toHaveCount(options.length);
   await expect(radios.first()).toBeEnabled();
   await radios.first().check();
@@ -110,4 +112,31 @@ test("closed results and long labels on the projector", async ({ page }) => {
   await page.goto(`/screen/${code}`);
   await expect(page.getByText(options[5], { exact: true })).toBeVisible();
   await snapshot(page, "projector-1920");
+});
+
+test("open projector keeps the full voting QR in its frame", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await publicFixture(page, "open");
+  await page.goto(`/screen/${code}`);
+  const qr = page.locator("svg").filter({
+    has: page.locator("title", { hasText: "QR-код для голосования" }),
+  });
+  await expect(qr).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: new RegExp(code) }),
+  ).toHaveAttribute("href", `http://127.0.0.1:13108/v/${code}`);
+  await snapshot(page, "projector-open-1920");
+});
+
+test("dark mobile audience shows the chosen moon control", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await publicFixture(page, "open");
+  await page.goto(`/v/${code}`);
+  await expect(page.getByRole("radio", { name: options[0] })).toBeEnabled();
+  const theme = page.getByRole("radiogroup", { name: "Тема" });
+  await theme.getByRole("radio", { name: "Тёмная" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await snapshot(page, "voter-dark-390");
 });

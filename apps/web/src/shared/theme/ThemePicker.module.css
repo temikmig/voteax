@@ -1,0 +1,96 @@
+.picker {
+  --theme-size: 44px;
+  --theme-padding: 3px;
+  --theme-position: 0;
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(3, var(--theme-size));
+  padding: var(--theme-padding);
+  border: 1px solid var(--line);
+  border-radius: 100px;
+  background: var(--surface);
+  color: var(--ink);
+  isolation: isolate;
+}
+
+.picker[data-choice="light"] {
+  --theme-position: 1;
+}
+
+.picker[data-choice="dark"] {
+  --theme-position: 2;
+}
+
+.picker::before {
+  position: absolute;
+  z-index: -1;
+  inset-block: var(--theme-padding);
+  inset-inline-start: var(--theme-padding);
+  width: var(--theme-size);
+  border-radius: 50%;
+  background: var(--track);
+  content: "";
+  transform: translateX(calc(var(--theme-position) * var(--theme-size)));
+  transition: transform 230ms cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+
+.option {
+  position: relative;
+  display: grid;
+  min-height: var(--theme-size);
+  place-items: center;
+  border-radius: 50%;
+}
+
+.input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.option:has(.input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.glyph {
+  pointer-events: none;
+}
+
+.option:has(.input:checked) .glyph {
+  color: var(--accent);
+  animation: settle-glyph 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .option:hover .glyph {
+    color: var(--accent);
+  }
+}
+
+@keyframes settle-glyph {
+  from {
+    transform: translateY(3px) rotate(-17deg) scale(0.84);
+  }
+
+  to {
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker::before {
+    transition: none;
+  }
+
+  .option:has(.input:checked) .glyph {
+    animation: none;
+  }
+}

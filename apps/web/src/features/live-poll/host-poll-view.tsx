@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-
 import { useRef } from "react";
 import {
   formatVoteCount,
@@ -10,8 +9,7 @@ import {
   QuestionBlock,
   ResultsChart,
 } from "@/entities/poll";
-import { BrandMark } from "@/shared/BrandMark";
-import { ThemePicker } from "@/shared/theme/ThemePicker";
+import { AppHeader } from "@/shared/AppHeader";
 import {
   totalVotes,
   type Connection,
@@ -69,12 +67,7 @@ export function HostPollView({
   return (
     <main className={styles.host}>
       <div className={styles["host-top"]}>
-        <div className="theme-header">
-          <Link className="wordmark" href="/">
-            <BrandMark />
-          </Link>
-          <ThemePicker />
-        </div>
+        <AppHeader />
         <Link
           className="quiet-button"
           href={screenHref}

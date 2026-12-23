@@ -1,19 +1,19 @@
 .audience {
-  max-width: 39rem;
+  max-width: 40rem;
   margin-inline: auto;
-  padding: clamp(1.25rem, 5vw, 3.5rem) clamp(1rem, 4vw, 2rem) 2rem;
+  padding: clamp(0.75rem, 4vw, 2.5rem) var(--page-gutter) 2.25rem;
 }
 
 .host {
-  max-width: 76rem;
+  max-width: 73rem;
   margin-inline: auto;
-  padding: clamp(1.25rem, 4vw, 3.5rem);
+  padding: clamp(0.75rem, 4vw, 2.5rem) var(--page-gutter) 2.5rem;
 }
 
 .intro {
   display: grid;
   gap: clamp(0.75rem, 2vw, 1.25rem);
-  margin-block: clamp(2.25rem, 6vw, 4.25rem) 1.75rem;
+  margin-block: clamp(1.6rem, 6vw, 3.5rem) clamp(1.3rem, 3vw, 2rem);
 }
 
 .intro > p,
@@ -92,8 +92,10 @@
 .receipt,
 .error {
   margin-block: 0 1.5rem;
-  padding-inline-start: 1rem;
+  padding: 0.8rem 1rem;
   border-inline-start: 3px solid var(--accent);
+  border-radius: 0.25rem var(--radius-control) var(--radius-control) 0.25rem;
+  background: var(--surface-accent);
   overflow-wrap: anywhere;
 }
 
@@ -108,11 +110,7 @@
 }
 
 .vote-actions {
-  position: sticky;
-  z-index: 1;
-  bottom: 0;
-  padding-block: 0.5rem max(0.75rem, env(safe-area-inset-bottom, 0px));
-  background: var(--paper);
+  padding-block: 0.35rem max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
 .vote-actions button {
@@ -159,7 +157,7 @@
   --size-question: clamp(2rem, 4.8vw, 5.4rem);
   --size-result: clamp(1.05rem, 1.3vw, 1.65rem);
   --result-bar-height: clamp(0.5rem, 0.7vw, 0.8rem);
-  --size-qr: clamp(10rem, 16vw, 17rem);
+  --size-qr: clamp(11rem, 17vw, 18rem);
 
   display: flex;
   min-height: 100svh;
@@ -167,7 +165,7 @@
   flex-direction: column;
   gap: clamp(1rem, 3vh, 3rem);
   margin: 0;
-  padding: clamp(1rem, 4vw, 4.5rem);
+  padding: clamp(1rem, 4vw, 4.25rem);
   background: var(--paper);
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -199,7 +197,7 @@
 
 .projector-footer {
   margin-block-start: auto;
-  padding-block-start: 0.75rem;
+  padding-block-start: 1rem;
   border-block-start: 1px solid var(--line);
   color: var(--muted);
 }
