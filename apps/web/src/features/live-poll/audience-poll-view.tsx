@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import type { FormEvent } from "react";
 import {
   ChoiceGroup,
@@ -9,8 +7,7 @@ import {
   QuestionBlock,
   ResultsChart,
 } from "@/entities/poll";
-import { BrandMark } from "@/shared/BrandMark";
-import { ThemePicker } from "@/shared/theme/ThemePicker";
+import { AppHeader } from "@/shared/AppHeader";
 import type { Connection, PollResultsViewData } from "./view-data";
 import styles from "./live-poll.module.css";
 
@@ -50,12 +47,7 @@ export function AudiencePollView({
 
   return (
     <main className={styles.audience}>
-      <div className="theme-header">
-        <Link className="wordmark" href="/">
-          <BrandMark />
-        </Link>
-        <ThemePicker />
-      </div>
+      <AppHeader />
       <header className={styles.intro}>
         <PollStatus
           state={poll.state}

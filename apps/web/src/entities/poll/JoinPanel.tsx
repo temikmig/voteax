@@ -39,6 +39,8 @@ export function JoinPanel({
           value={publicUrl.href}
           size={240}
           level="M"
+          bgColor="#ffffff"
+          fgColor="#231b19"
           marginSize={4}
           title="QR-код для голосования"
         />
