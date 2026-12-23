@@ -1,8 +1,10 @@
 """Offline behavior checks for release control. No provider writes."""
 
 import importlib
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, call
+from urllib.error import HTTPError
 
 import pytest
 
@@ -228,41 +230,135 @@ def test_automatic_preview_requires_current_owner_pr_and_trigger_run(
     assert reply.call_count == 2
 
 
-def test_promotion_timeout_does_not_assert_old_alias(modules, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("action", "path", "status"),
+    [
+        ("promote", "/v10/projects/prj_test/promote/dpl_test", 202),
+        ("rollback", "/v1/projects/prj_test/rollback/dpl_test", 201),
+    ],
+)
+def test_alias_change_uses_project_and_deployment_ids(
+    modules, monkeypatch, action, path, status
+):
     _, cloud = modules
-    monkeypatch.setattr(cloud, "verify_previous", Mock())
-    monkeypatch.setattr(cloud, "deployment", Mock(return_value={"id": "candidate"}))
-    monkeypatch.setattr(cloud, "smoke", Mock())
-    command = Mock(side_effect=TimeoutError)
-    monkeypatch.setattr(cloud, "cli", command)
-    monkeypatch.setattr(cloud, "alias", Mock(return_value="old"))
+    monkeypatch.setattr(cloud, "settings", lambda: ("team_test", "prj_test"))
+    monkeypatch.setenv("VERCEL_TOKEN", "test-token")
+    response = MagicMock(status=status)
+    response.__enter__.return_value = response
+    opener = Mock()
+    opener.open.return_value = response
+    monkeypatch.setattr(cloud, "build_opener", Mock(return_value=opener))
+
+    cloud.change_alias(action, "dpl_test")
+
+    request = opener.open.call_args.args[0]
+    assert request.method == "POST"
+    assert request.full_url == f"https://api.vercel.com{path}?teamId=team_test"
+    assert request.get_header("Authorization") == "Bearer test-token"
+    response.read.assert_not_called()
+
+
+def test_promotion_forbidden_reports_only_status_without_retry(
+    modules, monkeypatch, capsys
+):
+    _, cloud = modules
+    monkeypatch.setattr(cloud, "settings", lambda: ("team_test", "prj_test"))
+    monkeypatch.setenv("VERCEL_TOKEN", "test-token")
+    opener = Mock()
+    opener.open.side_effect = HTTPError(
+        "https://api.vercel.com/", 403, "private failure", {}, BytesIO(b"private body")
+    )
+    monkeypatch.setattr(cloud, "build_opener", Mock(return_value=opener))
     monkeypatch.setattr(cloud, "wait_alias_job", Mock())
-    with pytest.raises(TimeoutError):
-        cloud.publish(PUBLIC, NEW, SHA, OLD, SHA)
+    monkeypatch.setattr(cloud, "alias", Mock(return_value="dpl_old"))
+
+    with pytest.raises(
+        cloud.AliasChangeRejected, match="promote API returned HTTP 403"
+    ):
+        cloud.apply_alias_change("promote", PUBLIC, "dpl_candidate")
+
+    opener.open.assert_called_once()
+    assert capsys.readouterr().out == "Vercel promote API returned HTTP 403\n"
+
+
+def test_promotion_server_error_reconciles_alias_without_retry(
+    modules, monkeypatch, capsys
+):
+    _, cloud = modules
+    command = Mock(side_effect=cloud.AliasChangeRejected("promote", 503))
+    monkeypatch.setattr(cloud, "change_alias", command)
+    check_alias = Mock()
+    monkeypatch.setattr(cloud, "wait_alias_transition", check_alias)
+
+    cloud.apply_alias_change("promote", PUBLIC, "dpl_candidate")
+
+    assert capsys.readouterr().out == "Vercel promote API returned HTTP 503\n"
+    command.assert_called_once_with("promote", "dpl_candidate")
+    check_alias.assert_called_once_with(PUBLIC, "dpl_candidate")
+
+
+def test_promotion_timeout_waits_without_retrying(modules, monkeypatch, capsys):
+    _, cloud = modules
+    command = Mock(side_effect=TimeoutError)
+    monkeypatch.setattr(cloud, "change_alias", command)
+    check_alias = Mock(side_effect=ValueError("alias did not settle"))
+    monkeypatch.setattr(cloud, "wait_alias_transition", check_alias)
+    with pytest.raises(ValueError, match="alias did not settle"):
+        cloud.apply_alias_change("promote", PUBLIC, "dpl_candidate")
     assert "owner must confirm" in capsys.readouterr().out
-    assert command.call_count == 1
+    assert command.call_args_list == [call("promote", "dpl_candidate")]
+    check_alias.assert_called_once_with(PUBLIC, "dpl_candidate")
+
+
+def test_promotion_waits_for_alias_after_idle_status(modules, monkeypatch):
+    _, cloud = modules
+    monkeypatch.setattr(
+        cloud, "project_state", Mock(side_effect=[None, "pending", "succeeded"])
+    )
+    monkeypatch.setattr(cloud, "alias", Mock(side_effect=["dpl_old", "dpl_candidate"]))
+    clock = Mock()
+    monkeypatch.setattr(cloud.time, "sleep", clock)
+    cloud.wait_alias_transition(PUBLIC, "dpl_candidate")
+    assert clock.call_count == 2
+
+
+def test_alias_changed_after_staged_smoke_blocks_promotion(modules, monkeypatch):
+    _, cloud = modules
+    monkeypatch.setattr(cloud, "verify_previous", Mock(return_value="dpl_old"))
+    monkeypatch.setattr(cloud, "deployment", Mock(return_value={"id": "dpl_candidate"}))
+    monkeypatch.setattr(cloud, "smoke", Mock())
+    monkeypatch.setattr(cloud, "wait_alias_job", Mock())
+    monkeypatch.setattr(cloud, "alias", Mock(return_value="dpl_other"))
+    command = Mock()
+    monkeypatch.setattr(cloud, "apply_alias_change", command)
+    with pytest.raises(ValueError, match="Production alias has moved"):
+        cloud.publish(PUBLIC, NEW, SHA, OLD, SHA)
+    command.assert_not_called()
 
 
 def test_failed_public_smoke_rolls_back_only_candidate(modules, monkeypatch):
     _, cloud = modules
-    prior = Mock()
+    prior = Mock(return_value="dpl_old")
     monkeypatch.setattr(cloud, "verify_previous", prior)
-    monkeypatch.setattr(cloud, "deployment", Mock(return_value={"id": "candidate"}))
+    monkeypatch.setattr(cloud, "deployment", Mock(return_value={"id": "dpl_candidate"}))
     monkeypatch.setattr(cloud, "wait_alias_job", Mock())
-    monkeypatch.setattr(cloud, "alias", Mock(return_value="candidate"))
+    monkeypatch.setattr(cloud, "alias", Mock(side_effect=["dpl_old", "dpl_candidate"]))
     command = Mock()
-    monkeypatch.setattr(cloud, "cli", command)
+    monkeypatch.setattr(cloud, "apply_alias_change", command)
     smoke = Mock(side_effect=[None, ValueError("unhealthy"), None])
     monkeypatch.setattr(cloud, "smoke", smoke)
     with pytest.raises(ValueError, match="unhealthy"):
         cloud.publish(PUBLIC, NEW, SHA, OLD, "b" * 40)
-    assert [item.args[0] for item in command.call_args_list] == ["promote", "rollback"]
+    assert command.call_args_list == [
+        call("promote", PUBLIC, "dpl_candidate"),
+        call("rollback", PUBLIC, "dpl_old"),
+    ]
     assert smoke.call_args == call(PUBLIC, "b" * 40, protected=False)
     assert prior.call_count == 2
 
-    monkeypatch.setattr(cloud, "alias", Mock(side_effect=["candidate", "another"]))
+    monkeypatch.setattr(cloud, "alias", Mock(side_effect=["dpl_old", "dpl_other"]))
     command.reset_mock()
     smoke.side_effect = [None, ValueError("unhealthy")]
     with pytest.raises(ValueError, match="unhealthy"):
         cloud.publish(PUBLIC, NEW, SHA, OLD, SHA)
-    assert [item.args[0] for item in command.call_args_list] == ["promote"]
+    assert command.call_args_list == [call("promote", PUBLIC, "dpl_candidate")]
