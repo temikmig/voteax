@@ -87,6 +87,72 @@ def test_ci_requires_latest_green_attempt_and_all_jobs(modules, monkeypatch):
         verify.verify("production", SHA, None)
 
 
+def test_automatic_preview_requires_current_owner_pr_and_trigger_run(
+    modules, monkeypatch
+):
+    verify, _ = modules
+    repo = "owner/repo"
+    monkeypatch.setenv("GH_REPO", repo)
+    monkeypatch.setenv("VOTEAX_TRIGGER_CI_RUN", "17")
+    pr = {
+        "state": "open",
+        "base": {"ref": "main"},
+        "head": {"sha": SHA, "repo": {"full_name": repo}},
+        "user": {"login": "Owner"},
+    }
+    run = {
+        "id": 17,
+        "run_attempt": 1,
+        "event": "pull_request",
+        "head_sha": SHA,
+        "head_repository": {"full_name": repo},
+        "pull_requests": [{"number": 5}],
+        "actor": {"login": "Owner"},
+        "triggering_actor": {"login": "owner"},
+        "status": "completed",
+        "conclusion": "success",
+    }
+    jobs = [
+        {"name": name, "status": "completed", "conclusion": "success"}
+        for name in sorted(verify.JOBS)
+    ]
+    reply = Mock(side_effect=[pr, {"workflow_runs": [run]}, {"jobs": jobs}])
+    monkeypatch.setattr(verify, "api", reply)
+    verify.verify("preview", SHA, "5")
+    assert reply.call_args == call("actions/runs/17/attempts/1/jobs?per_page=100")
+
+    for rejected in (
+        {**pr, "user": {"login": "other"}},
+        {**pr, "state": "closed"},
+        {**pr, "head": {**pr["head"], "repo": {"full_name": "other/repo"}}},
+        {**pr, "head": {**pr["head"], "sha": "b" * 40}},
+    ):
+        reply.reset_mock(side_effect=True)
+        reply.side_effect = [rejected]
+        with pytest.raises(ValueError, match="closed, untrusted or has moved"):
+            verify.verify("preview", SHA, "5")
+        assert reply.call_count == 1
+
+    for rejected in ({**run, "id": 18}, {**run, "run_attempt": 2}):
+        reply.reset_mock(side_effect=True)
+        reply.side_effect = [
+            pr,
+            {"workflow_runs": [run, rejected] if rejected["id"] == 18 else [rejected]},
+        ]
+        with pytest.raises(ValueError, match="latest first-attempt CI run"):
+            verify.verify("preview", SHA, "5")
+        assert reply.call_count == 2
+
+    reply.reset_mock(side_effect=True)
+    reply.side_effect = [
+        pr,
+        {"workflow_runs": [{**run, "triggering_actor": {"login": "other"}}]},
+    ]
+    with pytest.raises(ValueError, match="trigger did not come from the owner"):
+        verify.verify("preview", SHA, "5")
+    assert reply.call_count == 2
+
+
 def test_promotion_timeout_does_not_assert_old_alias(modules, monkeypatch, capsys):
     _, cloud = modules
     monkeypatch.setattr(cloud, "verify_previous", Mock())

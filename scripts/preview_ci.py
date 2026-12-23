@@ -146,7 +146,7 @@ def cleanup(pr: str) -> None:
     print(f"Removed {count} managed Preview deployment(s).", flush=True)
 
 
-def provision(name: str) -> tuple[str, str, str]:
+def provision(name: str, migration_role: str, runtime_role: str) -> tuple[str, str]:
     expires = datetime.now(UTC) + timedelta(hours=LEASE_HOURS)
     response = api(
         "neon",
@@ -170,10 +170,6 @@ def provision(name: str) -> tuple[str, str, str]:
         or abs(datetime.fromisoformat(expiration) - expires) > timedelta(seconds=2)
     ):
         raise RuntimeError("Neon did not confirm the requested branch and expiration")
-    migration_role = env("PREVIEW_NEON_MIGRATION_ROLE", r"[a-z_][a-z0-9_]*")
-    runtime_role = env("PREVIEW_NEON_RUNTIME_ROLE", r"[a-z_][a-z0-9_]*")
-    if migration_role == runtime_role:
-        raise ValueError("migration and runtime roles must differ")
 
     def connection(role: str, pooled: bool) -> str:
         params = {
@@ -198,7 +194,6 @@ def provision(name: str) -> tuple[str, str, str]:
     return (
         connection(migration_role, False),
         connection(runtime_role, True),
-        runtime_role,
     )
 
 
@@ -210,15 +205,15 @@ def child_env() -> dict[str, str]:
     }
 
 
-def migrate(candidate: Path, direct: str, runtime: str, role: str) -> str:
+def migrate(direct: str, runtime: str, role: str) -> str:
     from psycopg import connect, sql
     from sqlalchemy.engine import make_url
 
-    python = candidate.parent / "voteax-candidate-venv/bin/python"
-    command = [str(python), "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"]
+    trusted_api = Path(__file__).resolve().parents[1] / "apps/api"
+    command = [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"]
     result = subprocess.run(
         command,
-        cwd=candidate / "apps/api",
+        cwd=trusted_api,
         env={**child_env(), "VOTEAX_MIGRATION_DATABASE_URL": direct},
         capture_output=True,
         timeout=120,
@@ -281,6 +276,31 @@ def call(
 
 
 def smoke(origin: str, revision: str, protection_secret: str) -> None:
+    from release_cloud import Scripts
+
+    opener = build_opener(NoRedirect())
+    try:
+        with opener.open(Request(origin + "/"), timeout=25):
+            raise RuntimeError("Preview is accessible without authentication")
+    except HTTPError as error:
+        if error.code not in {302, 307, 401, 403}:
+            raise RuntimeError(
+                f"Unexpected Preview protection HTTP {error.code}"
+            ) from None
+
+    def page(path: str) -> bytes:
+        request = Request(
+            origin + path, headers={"x-vercel-protection-bypass": protection_secret}
+        )
+        with opener.open(request, timeout=25) as response:
+            return bytes(response.read())
+
+    html = page("/").decode()
+    assets = Scripts()
+    assets.feed(html)
+    if "Опросник VoteAX" not in html or not assets.assets or not page(assets.assets[0]):
+        raise RuntimeError("Unexpected Preview page or missing Next.js static asset")
+
     def request(
         path: str,
         status: int,
@@ -370,6 +390,15 @@ def deploy(pr: str, revision: str) -> None:
         raise ValueError("invalid Preview revision")
     project, scope = vercel_project()
     protection_secret = env("PREVIEW_AUTOMATION_BYPASS_SECRET")
+    env("VERCEL_TOKEN")
+    env("PREVIEW_NEON_API_KEY")
+    neon_project()
+    parent_branch()
+    env("PREVIEW_NEON_DATABASE", r"[a-z_][a-z0-9_]*")
+    migration_role = env("PREVIEW_NEON_MIGRATION_ROLE", r"[a-z_][a-z0-9_]*")
+    runtime_role = env("PREVIEW_NEON_RUNTIME_ROLE", r"[a-z_][a-z0-9_]*")
+    if migration_role == runtime_role:
+        raise ValueError("migration and runtime roles must differ")
     repo = env("GITHUB_REPOSITORY", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
     require_protected_project(project, scope)
     repo_id = env("GITHUB_REPOSITORY_ID", r"[1-9][0-9]*")
@@ -385,8 +414,8 @@ def deploy(pr: str, revision: str) -> None:
         "--token",
         env("VERCEL_TOKEN"),
     ]
-    direct, runtime, role = provision(lease)
-    runtime = migrate(candidate, direct, runtime, role)
+    direct, runtime = provision(lease, migration_role, runtime_role)
+    runtime = migrate(direct, runtime, runtime_role)
     settings = {"VOTEAX_DATABASE_URL": runtime, "VOTEAX_REVISION": revision}
     for key in ("SESSION", "HOST", "REF", "CLEANUP"):
         secret = token_urlsafe(32)

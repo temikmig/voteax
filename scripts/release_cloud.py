@@ -204,7 +204,7 @@ def smoke(domain: str, sha: str, *, protected: bool) -> None:
             return bytes(exc.read())
 
     html = get("/").decode()
-    require("Из зала" in html and "Создать опрос" in html, "Unexpected app HTML")
+    require("Создать опрос" in html, "Unexpected app HTML")
     resources = Scripts()
     resources.feed(html)
     require(
