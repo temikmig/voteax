@@ -28,7 +28,7 @@ jobs:
       - name: Locate the pnpm store
         id: pnpm-store
         run: printf 'path=%s\n' "$(pnpm store path)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'pnpm-lock.yaml') }}
@@ -60,7 +60,7 @@ jobs:
       - name: Locate the uv cache
         id: uv-cache
         run: printf 'path=%s\n' "$(uv cache dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.uv-cache.outputs.path }}
           key: uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.uv-version', 'apps/api/.python-version', 'apps/api/uv.lock') }}
@@ -86,7 +86,7 @@ jobs:
       - name: Locate the pnpm store
         id: pnpm-store
         run: printf 'path=%s\n' "$(pnpm store path)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'pnpm-lock.yaml') }}
@@ -148,7 +148,7 @@ jobs:
       - name: Locate the uv cache
         id: uv-cache
         run: printf 'path=%s\n' "$(uv cache dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.uv-cache.outputs.path }}
           key: uv-noble-${{ runner.arch }}-${{ hashFiles('.uv-version', 'apps/api/.python-version', 'apps/api/uv.lock') }}
@@ -157,7 +157,7 @@ jobs:
       - name: Locate the pnpm store
         id: pnpm-store
         run: printf 'path=%s\n' "$(pnpm store path)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-noble-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package.json', 'pnpm-lock.yaml') }}
