@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/release_verify.py preview "$SHA" "$PR"
-          printf 'Доверенный PR #%s и SHA `%s` прошли проверку.\n' "$PR" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Доверенный PR #%s и SHA %s прошли проверку.\n' "$PR" "$SHA" >> "$GITHUB_STEP_SUMMARY"
 
   preview:
     needs: verify
