@@ -84,7 +84,7 @@ jobs:
           done
           jq -e --arg sha "$VOTEAX_REVISION" '. == {status: "ok", revision: $sha}' /tmp/voteax-ready.json
           curl -fsS --max-time 15 "$origin/" > /tmp/voteax-page.html
-          grep -q 'Из зала' /tmp/voteax-page.html
+          grep -q 'Опросник VoteAX' /tmp/voteax-page.html
       - if: always()
         run: docker compose down
 
@@ -136,6 +136,7 @@ jobs:
           path: |
             test-results/**/safe-*.png
             test-results/safe-diagnostics.json
+          retention-days: 7
           if-no-files-found: ignore
   workflows:
     runs-on: ubuntu-24.04

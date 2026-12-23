@@ -54,10 +54,12 @@ def verify(mode: str, sha: str, pr: str | None) -> None:
     else:
         require(bool(pr and pr.isascii() and pr.isdecimal()), "Invalid PR number")
         pull = api(f"pulls/{pr}")
+        head_repo = pull["head"].get("repo") or {}
         require(
             pull["state"] == "open"
             and pull["base"]["ref"] == "main"
-            and pull["head"]["repo"]["full_name"] == repo
+            and head_repo.get("full_name") == repo
+            and pull["user"]["login"].casefold() == repo.split("/", 1)[0].casefold()
             and pull["head"]["sha"] == sha,
             "PR is closed, untrusted or has moved",
         )
@@ -79,6 +81,20 @@ def verify(mode: str, sha: str, pr: str | None) -> None:
     ]
     require(bool(matching), "No matching CI run")
     run = max(matching, key=lambda item: item["id"])
+    trigger = os.environ.get("VOTEAX_TRIGGER_CI_RUN", "")
+    if mode == "preview" and trigger:
+        require(
+            str(run["id"]) == trigger and run["run_attempt"] == 1,
+            "Preview trigger is not the latest first-attempt CI run",
+        )
+        owner = repo.split("/", 1)[0].casefold()
+        require(
+            all(
+                run[key]["login"].casefold() == owner
+                for key in ("actor", "triggering_actor")
+            ),
+            "Preview trigger did not come from the owner",
+        )
     require(
         run["status"] == "completed" and run["conclusion"] == "success",
         "Latest matching CI run has not passed",
@@ -115,6 +131,8 @@ def main() -> None:
                 "Invalid PR number",
                 "PR is closed, untrusted or has moved",
                 "No matching CI run",
+                "Preview trigger is not the latest first-attempt CI run",
+                "Preview trigger did not come from the owner",
                 "Latest matching CI run has not passed",
                 "One or more required jobs were skipped or unsuccessful",
             }

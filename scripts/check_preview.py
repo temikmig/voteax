@@ -67,9 +67,14 @@ def check(origin: str, revision: str) -> None:
 
     for path in ("/", "/preview-check/voteax", "/preview-check/voteax"):
         page, content_type = get(path)
-        marker = "Из зала" if path == "/" else "Проверка маршрута Preview"
+        markers = (
+            ("Опросник VoteAX", "Из зала")
+            if path == "/"
+            else ("Проверка маршрута Preview",)
+        )
         require(
-            content_type == "text/html" and marker.encode() in page,
+            content_type == "text/html"
+            and any(marker.encode() in page for marker in markers),
             "Неверная HTML-страница",
         )
     scripts = Scripts()
