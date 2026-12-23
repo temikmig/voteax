@@ -2,7 +2,7 @@
 
 import importlib
 from pathlib import Path
-from unittest.mock import Mock, call
+from unittest.mock import MagicMock, Mock, call
 
 import pytest
 
@@ -20,17 +20,92 @@ def modules(monkeypatch):
     )
 
 
-def test_staged_deploy_accepts_cli_url_or_json_without_accepting_other_hosts(modules):
+def test_staged_deploy_resolves_exact_metadata_without_parsing_cli_output(
+    modules, monkeypatch, capsys
+):
     _, cloud = modules
-    assert cloud.staged_hostname(b"https://candidate.vercel.app\n") == (
-        "candidate.vercel.app"
-    )
-    assert (
-        cloud.staged_hostname(b'{"deployment":{"url":"https://candidate.vercel.app"}}')
-        == "candidate.vercel.app"
-    )
+    project = "prj_123"
+    marker = "4" * 32
+    found = {
+        "projectId": project,
+        "target": "production",
+        "url": NEW,
+        "meta": {"voteaxRelease": marker, "gitCommitSha": SHA},
+    }
+    candidates = [
+        {**found, "projectId": "prj_other"},
+        {**found, "target": "preview"},
+        {**found, "meta": {**found["meta"], "gitCommitSha": "b" * 40}},
+        found,
+    ]
+    query = Mock(return_value={"deployments": candidates})
+    command = Mock(return_value=b"unexpected CLI format\n")
+    monkeypatch.setattr(cloud, "metadata", query)
+    monkeypatch.setattr(cloud, "cli", command)
+    monkeypatch.setattr(cloud, "uuid4", Mock(return_value=Mock(hex=marker)))
+    monkeypatch.setattr(cloud, "settings", Mock(return_value=("team_123", project)))
+    monkeypatch.setattr(cloud, "protection_headers", Mock())
+    monkeypatch.setattr(cloud, "verify_previous", Mock())
+    monkeypatch.setattr(cloud, "deployment", Mock(return_value={"id": "staged"}))
+    monkeypatch.setattr(cloud, "alias", Mock(return_value="live"))
+    smoke = Mock()
+    monkeypatch.setattr(cloud, "smoke", smoke)
+
+    cloud.stage(PUBLIC, "archive", SHA, OLD, "b" * 40)
+
+    assert capsys.readouterr().out == NEW + "\n"
+    assert "--skip-domain" in command.call_args.args
+    assert f"voteaxRelease={marker}" in command.call_args.args
+    assert f"meta-voteaxRelease={marker}" in query.call_args.args[0]
+    smoke.assert_called_once_with(NEW, SHA, protected=True)
+    query.return_value = {"deployments": [found, {**found, "url": None}]}
+    with pytest.raises(ValueError, match="one Vercel deployment"):
+        cloud.staged_hostname(project, marker, SHA)
+    query.return_value = {"deployments": [{**found, "url": "external.invalid"}]}
     with pytest.raises(ValueError, match="exact Vercel hostname"):
-        cloud.staged_hostname(b'{"deployment":{"url":"https://other.invalid"}}')
+        cloud.staged_hostname(project, marker, SHA)
+
+
+@pytest.mark.parametrize(
+    "previous, installed, should_upgrade",
+    [(OLD, ["head"], False), (OLD, ["older"], False), ("", [], True)],
+)
+def test_release_database_privileges(
+    modules, monkeypatch, previous, installed, should_upgrade
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "apps/api"))
+    migrate = importlib.import_module("release_migrate")
+    monkeypatch.setenv("PREVIOUS_URL", previous)
+    monkeypatch.setenv(
+        "VOTEAX_MIGRATION_DATABASE_URL", "postgresql://test@direct.invalid/test"
+    )
+    monkeypatch.setenv("VOTEAX_RELEASE_DB_HOST", "direct.invalid")
+    monkeypatch.setenv("VOTEAX_RELEASE_DB_NAME", "test")
+    monkeypatch.setattr(
+        migrate.ScriptDirectory,
+        "from_config",
+        Mock(return_value=Mock(get_current_head=Mock(return_value="head"))),
+    )
+    engine = MagicMock()
+    execute = engine.connect.return_value.__enter__.return_value.execute
+    execute.return_value.scalars.return_value.all.side_effect = (
+        [installed, ["head"]] if installed else [["head"]]
+    )
+    monkeypatch.setattr(migrate, "create_engine", Mock(return_value=engine))
+    monkeypatch.setattr(
+        migrate,
+        "inspect",
+        Mock(return_value=Mock(has_table=Mock(return_value=bool(installed)))),
+    )
+    upgrade = Mock()
+    monkeypatch.setattr(migrate.command, "upgrade", upgrade)
+
+    if previous and installed != ["head"]:
+        with pytest.raises(ValueError, match="rollback contract"):
+            migrate.main()
+    else:
+        migrate.main()
+    assert upgrade.called == should_upgrade
 
 
 def test_missing_protection_credential_does_not_run_provider_cli(modules, monkeypatch):

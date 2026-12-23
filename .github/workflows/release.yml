@@ -86,7 +86,7 @@ jobs:
           test -n "$VERCEL_AUTOMATION_BYPASS_SECRET"
           python3 scripts/release_verify.py production "$RELEASE_SHA"
           python3 scripts/release_cloud.py previous "$PUBLIC_HOST" "$PREVIOUS_URL" "$PREVIOUS_SHA"
-      - name: Apply migration with direct scoped role
+      - name: Verify the schema or initialize an approved first release
         env:
           PYTHONPATH: apps/api
           VOTEAX_RELEASE_DB_HOST: ${{ vars.VOTEAX_RELEASE_DB_HOST }}
