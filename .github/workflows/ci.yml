@@ -130,6 +130,7 @@ jobs:
           pnpm exec playwright test
       - name: Archive public screen evidence
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: public-browser-screens
