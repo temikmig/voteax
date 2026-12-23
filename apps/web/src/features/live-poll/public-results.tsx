@@ -1,12 +1,10 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, read, apiErrorMessage } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
-import { BrandMark } from "@/shared/BrandMark";
-import { ThemePicker } from "@/shared/theme/ThemePicker";
+import { AppHeader } from "@/shared/AppHeader";
 import {
   advancesSnapshot,
   publicResultsCredentials,
@@ -153,12 +151,7 @@ export function PublicPollNotice({
 }) {
   return (
     <main className={projector ? styles.projector : styles.audience}>
-      <div className="theme-header">
-        <Link className="wordmark" href="/">
-          <BrandMark />
-        </Link>
-        {!projector && <ThemePicker />}
-      </div>
+      <AppHeader projector={projector} />
       <h1>Голосование</h1>
       {error ? (
         <>

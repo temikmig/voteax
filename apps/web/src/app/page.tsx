@@ -1,16 +1,10 @@
 import { CreatePollForm } from "@/features/create-poll";
-import { BrandMark } from "@/shared/BrandMark";
-import { ThemePicker } from "@/shared/theme/ThemePicker";
+import { AppHeader } from "@/shared/AppHeader";
 
 export default function Home() {
   return (
     <main className="shell">
-      <div className="theme-header">
-        <header className="wordmark">
-          <BrandMark />
-        </header>
-        <ThemePicker />
-      </div>
+      <AppHeader home />
       <CreatePollForm />
     </main>
   );
